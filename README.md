@@ -9,6 +9,15 @@ cp .env.example .env.local   # then paste your Anthropic API key into it
 npm run dev
 ```
 
+Checks (the same ones CI runs on every push and pull request):
+
+```bash
+npm run typecheck
+npm run lint
+npm test             # Vitest + Testing Library; npm run test:watch while developing
+npm run build
+```
+
 ## What it does
 
 | Page | |
