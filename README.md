@@ -33,6 +33,25 @@ Your profile and the job details are sent to the Anthropic API when you run a se
 
 Every `/api/ai/*` call appends one line to `data/ai-log.jsonl` (git-ignored): feature, success, duration, model, tokens and an estimated cost. `npm run ai:usage` (or `npm run ai:usage -- --days 30`) summarises it per feature and per day, so you can see what a real month of use costs before choosing a pricing model. With `AI_LOG_PAYLOADS=true` in `.env.local`, each line also keeps the request body and the result, which can later be replayed as test cases; this includes your personal content, so it stays off by default. Prices live in `server/usage.ts` and are estimates.
 
+## Closed beta & deployment
+
+`npm run build:all` builds the site and a small Node server (`server/prod.ts`); `npm start` serves both on `PORT` (default 3000) with the same `/api` endpoints as `npm run dev`. Configure it with environment variables on the host (`.env.local` is only read in development):
+
+| Variable | |
+|---|---|
+| `ANTHROPIC_API_KEY` | Without it, AI features fall back to demo rules. |
+| `INVITE_CODES` | Comma-separated, one code per tester (e.g. `mei,jun,wei-kl`). When set, the site asks for a code once per browser and every AI call needs one. **Set this before sharing the link**, or anyone can spend your key. |
+| `DAILY_AI_LIMIT` | AI requests per code per day (default 30). Survives restarts. |
+
+**What the beta records** (in `data/`, next to the server): `ai-log.jsonl` (each AI call with the tester's code, tokens and estimated cost; never their text: `AI_LOG_PAYLOADS` only applies to calls without a code), `events.jsonl` (app opens, page views, applications added/moved: names and labels only), `feedback.jsonl` (the in-app **Feedback** button: a 1–5 usefulness rating and a message). Testers see this explained on the invite screen. `npm run beta:report` prints testers seen, activation, who came back after 7+ days, pages and AI features used, AI cost per tester, and recent feedback.
+
+**Where to host (China + Malaysia testers)**: run the server in **Singapore**. It is close to both markets, the Anthropic API is available there, and it needs no ICP filing. A server in mainland China can't call the Anthropic API. Two easy options:
+
+- **Railway** (simplest): new project from this repo, it builds the `Dockerfile`; choose the Singapore region, add a volume mounted at `/app/data`, set the variables above.
+- **A Singapore VPS** (Tencent Cloud Lighthouse, Alibaba Cloud International, DigitalOcean…), often more reachable from mainland China: install Docker, then `docker build -t ym-job-board . && docker run -d -p 80:3000 -v $PWD/data:/app/data --env-file .env.production ym-job-board`.
+
+Use your own domain: shared platform domains are sometimes slow or blocked in mainland China. Keep `data/` on a persistent volume or the logs are lost on redeploy. Google Calendar sync needs `VITE_GOOGLE_CLIENT_ID` at build time (`--build-arg VITE_GOOGLE_CLIENT_ID=…`; on Railway, a variable of that name); without it the rest of the app works. Before opening the site to the public in mainland China, check the filing rules for generative AI services there.
+
 ## Structure
 
 ```

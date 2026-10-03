@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { inviteHeaders } from './beta'
 import { CodedError, isErrorCode } from './errors'
 import {
   GoalBreakdownSchema,
@@ -62,7 +63,7 @@ import {
 async function post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
   let res: Response
   try {
-    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...inviteHeaders() }, body: JSON.stringify(body) })
   } catch {
     throw new CodedError('unreachable')
   }

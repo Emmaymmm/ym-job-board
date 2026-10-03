@@ -98,6 +98,7 @@ import {
   type StorySuggestRequest,
   type StoryVersionRequest,
 } from '../src/lib/schemas'
+import { betaEnabled, inviteFrom, isValidCode, normalizeCode, recordEvent, recordFeedback, remainingToday, takeAiCall } from './beta'
 import { recordResponse, trackCall } from './usage'
 
 const MODEL = 'claude-opus-5-5'
@@ -183,13 +184,23 @@ class HttpError extends Error {
   }
 }
 
+/** Large enough for long transcripts and résumés; anything bigger is refused. */
+const MAX_BODY_BYTES = 8 * 1024 * 1024
+
 function readJson(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    let body = ''
-    req.on('data', (chunk) => (body += chunk))
+    // Buffers, not strings: a multi-byte character (Chinese text) can be split across chunks.
+    const chunks: Buffer[] = []
+    let size = 0
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      // Keep draining so the 413 can still be sent, but stop buffering.
+      if (size <= MAX_BODY_BYTES) chunks.push(chunk)
+    })
     req.on('end', () => {
+      if (size > MAX_BODY_BYTES) return reject(new HttpError(413, 'Request too large', 'too_large'))
       try {
-        resolve(JSON.parse(body || '{}'))
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'))
       } catch {
         reject(new HttpError(400, 'Invalid JSON body'))
       }
@@ -322,29 +333,60 @@ const routes: Record<string, (body: unknown) => Promise<unknown>> = {
   },
 }
 
-export function aiServer(env: Record<string, string>): Plugin {
-  for (const key of ['ANTHROPIC_API_KEY', 'AI_LOG_PAYLOADS']) {
-    if (env[key] && !process.env[key]) process.env[key] = env[key]
-  }
+/** Beta endpoints. Each needs a valid invite code except verify, which checks one. */
+const betaRoutes: Record<string, (body: unknown, code: string) => Promise<unknown>> = {
+  '/api/beta/verify': async (body) => {
+    const code = normalizeCode((body as { code?: unknown })?.code)
+    if (!isValidCode(code)) throw new HttpError(401, 'Unknown invite code', 'invite_required')
+    return { ok: true, remaining: await remainingToday(code) }
+  },
+  '/api/beta/event': async (body, code) => ({ ok: recordEvent(code, body) }),
+  '/api/beta/feedback': async (body, code) => {
+    if (!recordFeedback(code, body)) throw new HttpError(400, 'Empty feedback')
+    return { ok: true }
+  },
+}
 
-  const middleware: Connect.NextHandleFunction = (req, res, next) => {
-    // Lets the UI say honestly whether real AI is available, without exposing the key.
-    if (req.method === 'GET' && req.url?.split('?')[0] === '/api/ai/status') {
-      return send(res, 200, { configured: !!process.env.ANTHROPIC_API_KEY })
-    }
+/** The /api/ai/* and /api/beta/* endpoints, shared by the Vite plugin and the production server. */
+export function createApiMiddleware(): Connect.NextHandleFunction {
+  return (req, res, next) => {
     const route = req.url?.split('?')[0] ?? ''
+    // Lets the UI say honestly whether real AI is available, without exposing the key.
+    if (req.method === 'GET' && route === '/api/ai/status') {
+      return send(res, 200, { configured: !!process.env.ANTHROPIC_API_KEY, invite: betaEnabled() })
+    }
     const handler = req.method === 'POST' ? routes[route] : undefined
-    if (!handler) return next()
-    readJson(req)
-      .then((body) => trackCall(route, body, () => handler(body)))
+    const betaHandler = req.method === 'POST' ? betaRoutes[route] : undefined
+    if (!handler && !betaHandler) return next()
+
+    const code = inviteFrom(req)
+    const run = async () => {
+      const body = await readJson(req)
+      if (betaHandler) {
+        if (route !== '/api/beta/verify' && !code) throw new HttpError(401, 'Invite code required', 'invite_required')
+        return betaHandler(body, code)
+      }
+      if (betaEnabled()) {
+        if (!code) throw new HttpError(401, 'Invite code required', 'invite_required')
+        if (!(await takeAiCall(code))) throw new HttpError(429, "Today's AI limit is used up. It resets tomorrow.", 'daily_limit')
+      }
+      return trackCall(route, code, body, () => handler!(body))
+    }
+    run()
       .then((data) => send(res, 200, data))
       .catch((err) => {
         const e = toHttpError(err)
-        if (e.status >= 500) console.error('[ai]', err)
+        if (e.status >= 500) console.error('[api]', err)
         send(res, e.status, { error: e.message, code: e.code })
       })
   }
+}
 
+export function aiServer(env: Record<string, string>): Plugin {
+  for (const key of ['ANTHROPIC_API_KEY', 'AI_LOG_PAYLOADS', 'INVITE_CODES', 'DAILY_AI_LIMIT']) {
+    if (env[key] && !process.env[key]) process.env[key] = env[key]
+  }
+  const middleware = createApiMiddleware()
   return {
     name: 'ym-ai-server',
     configureServer: (server) => void server.middlewares.use(middleware),

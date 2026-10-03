@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { track } from '../lib/beta'
 import { parseJobs, STORAGE_KEY } from '../lib/storage'
 import { todayISO } from '../lib/format'
 import type { Job, JobInput, StageId } from '../types/job'
@@ -14,6 +15,7 @@ export function useJobs() {
       const now = Date.now()
       const created = inputs.map((input) => ({ ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now }))
       setJobs((prev) => [...created, ...prev])
+      track('applications_added', { count: created.length })
       return created.map((j) => j.id)
     },
     [setJobs],
@@ -41,6 +43,7 @@ export function useJobs() {
   /** Move a job to another stage; it lands at the top of the new column. */
   const moveJob = useCallback(
     (id: string, status: StageId) => {
+      track('application_moved', { to: status })
       setJobs((prev) => {
         const job = prev.find((j) => j.id === id)
         if (!job || job.status === status) return prev

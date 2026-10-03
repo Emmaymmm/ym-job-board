@@ -877,6 +877,9 @@ export const en = {
   'err.transcription_unavailable': 'Audio transcription isn’t connected yet. Paste or upload the transcript text instead.',
   'err.unsupported_file': 'Unsupported file. Use .txt, .md, .vtt or .srt for transcripts.',
   'err.missing_question': 'Add a question first.',
+  'err.invite_required': 'This beta needs an invite code. Reload the page and enter yours.',
+  'err.daily_limit': 'You\'ve used today\'s AI requests. They reset tomorrow; everything else still works.',
+  'err.too_large': 'That request is too large. Shorten the text and try again.',
   'ps.interview_practice_sessions': 'Practice sessions finished',
   'ps.interview_reviews': 'Interviews reviewed',
   'ps.stories_prepared': 'Stories with a confirmed answer',
@@ -1503,6 +1506,24 @@ export const en = {
   'ca.transition': 'Career transition story',
   'ca.strengths': 'Strengths',
   'ca.weaknesses': 'Weaknesses',
+
+  // Closed beta
+  'beta.badge': 'Private beta',
+  'beta.intro': 'YM Job Board helps you track applications, tailor résumés and prepare for interviews. The beta is invite-only: enter the code you were given.',
+  'beta.code': 'Invite code',
+  'beta.enter': 'Enter',
+  'beta.invalid': 'That code isn\'t valid. Check it, or ask for a new one.',
+  'beta.unreachable': 'Could not reach the server. Check your connection and try again.',
+  'beta.privacy': 'Your applications, résumés and notes stay in this browser. To improve the product, the beta records which pages and features you use and how many AI requests you make, linked to your invite code, never what you write. Text you send to an AI feature is processed by Claude (Anthropic) through this server, which does not keep it.',
+  'feedback.button': 'Feedback',
+  'feedback.title': 'Send Feedback',
+  'feedback.rating': 'How useful is it for your job search so far?',
+  'feedback.ratingLow': 'Not useful',
+  'feedback.ratingHigh': 'Very useful',
+  'feedback.message': 'What worked? What was confusing or missing?',
+  'feedback.send': 'Send',
+  'feedback.sent': 'Thanks, your feedback was sent.',
+  'feedback.failed': 'Could not send your feedback. Try again.',
 }
 
 export type MessageKey = keyof typeof en

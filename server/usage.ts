@@ -1,7 +1,8 @@
 // Per-call AI usage log: one JSON line per /api/ai/* request in data/ai-log.jsonl.
 // Lets you see what each feature really costs before choosing a pricing model.
 // Set AI_LOG_PAYLOADS=true to also keep the request body and result, so real
-// calls can later be replayed as test cases. The file never leaves this machine.
+// calls can later be replayed as test cases. Payloads are only kept for your own
+// calls, never for beta testers' (calls made with an invite code).
 import type Anthropic from '@anthropic-ai/sdk'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { appendFile, mkdir } from 'node:fs/promises'
@@ -39,8 +40,8 @@ interface CallContext {
 
 const store = new AsyncLocalStorage<CallContext>()
 
-/** Run one route handler with usage tracking; the record is written when it settles. */
-export async function trackCall<T>(route: string, body: unknown, run: () => Promise<T>): Promise<T> {
+/** Run one route handler with usage tracking; the record is written when it settles. `user` is the beta invite code, if any. */
+export async function trackCall<T>(route: string, user: string, body: unknown, run: () => Promise<T>): Promise<T> {
   const ctx: CallContext = {
     turns: 0,
     models: new Set(),
@@ -53,6 +54,7 @@ export async function trackCall<T>(route: string, body: unknown, run: () => Prom
     writeRecord({
       ts: new Date(started).toISOString(),
       route,
+      ...(user ? { user } : {}),
       ok,
       ms: Date.now() - started,
       turns: ctx.turns,
@@ -64,13 +66,14 @@ export async function trackCall<T>(route: string, body: unknown, run: () => Prom
     })
 
   try {
+    const keepPayloads = payloadsEnabled() && !user
     const result = await store.run(ctx, run)
-    finish(true, payloadsEnabled() ? { request: body, result } : {})
+    finish(true, keepPayloads ? { request: body, result } : {})
     return result
   } catch (err) {
     finish(false, {
       error: err instanceof Error ? err.message : String(err),
-      ...(payloadsEnabled() ? { request: body } : {}),
+      ...(payloadsEnabled() && !user ? { request: body } : {}),
     })
     throw err
   }
