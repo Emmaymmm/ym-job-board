@@ -28,7 +28,7 @@ export interface PrepNotes {
   concerns: string
 }
 
-/** Metadata only — the audio/video itself is never stored in the browser. */
+/** Sprint 5 reference (metadata only, file never stored). Sprint 6B recordings live in InterviewRecording + IndexedDB. */
 export interface RecordingRef {
   name: string
   type: string

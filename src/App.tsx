@@ -37,6 +37,7 @@ import { AssistantContext } from './assistant/context'
 import { useApplicationAssistant } from './assistant/useApplicationAssistant'
 import { ApplicationAssistantSheet } from './components/assistant/ApplicationAssistantSheet'
 import { AssistantNotices } from './components/assistant/AssistantNotices'
+import { RecordingBar } from './components/recording/RecordingBar'
 import { ResumePreview } from './components/resume/ResumePreview'
 import type { Job, StageId } from './types/job'
 
@@ -325,6 +326,7 @@ export default function App() {
         />
       )}
       <AssistantNotices />
+      <RecordingBar />
       {/* Last, so it opens above an application's sheet. */}
       {/* A goal's milestone opens the goal, not the event editor. */}
       {editor && !('event' in editor && editor.event.goalId) && <EventSheet key={'event' in editor ? editor.event.id : 'new'} jobs={jobs} />}

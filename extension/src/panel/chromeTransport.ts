@@ -1,13 +1,13 @@
 import type { AutofillProfile } from '../../../src/shared/autofill'
 import { isAtsHost } from '../core/hosts'
 import type { AssistContext, PageSnapshot } from '../core/types'
+import { activeTab } from '../companion/chromeCompanion'
 import type { PageTransport } from './api'
 
 /** Side panel ↔ the active tab's content script (the frame that holds the form). */
 export function chromeTransport(): PageTransport {
   let last: { profile: AutofillProfile | null; ctx: AssistContext } | null = null
   const listeners = new Set<(s: PageSnapshot) => void>()
-  const activeTab = async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
 
   const frameFor = async (tabId: number) => {
     const k = `frames:${tabId}`

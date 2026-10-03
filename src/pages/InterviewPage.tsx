@@ -11,6 +11,7 @@ import { StoriesSection } from '../components/interview/StoriesSection'
 import { StorySheet } from '../components/interview/StorySheet'
 import { TranscriptSection } from '../components/interview/TranscriptSection'
 import { whenText } from '../components/interview/format'
+import { RecordingStatusLine } from '../components/recording/RecordingCard'
 import { SECTIONS, type WorkspaceCtx, type WorkspaceSection } from '../components/interview/types'
 import { AiModeBadge } from '../components/ui/AiModeBadge'
 import { Button } from '../components/ui/Button'
@@ -109,6 +110,9 @@ export function InterviewPage({ interviewId, jobs, opportunities, onBack, onOpen
           <p className="mt-1 text-[15px] break-words text-ink-2">{iv.role}</p>
           <p className="mt-1.5 text-[12.5px] text-ink-3">
             {[iv.round, t(`ivt.${iv.interviewType}` as MessageKey), whenText(schedule, t, locale), t(`ivst.${iv.status}` as MessageKey)].filter(Boolean).join('  ·  ')}
+          </p>
+          <p className="mt-1 text-[12.5px] text-ink-2 empty:hidden">
+            <RecordingStatusLine interviewId={iv.id} />
           </p>
         </div>
         <Button icon="more" onClick={() => setEditing(true)}>

@@ -16,6 +16,14 @@ export interface TranscriptSegment {
   question: boolean
 }
 
+/** Provider output for a transcribed recording, kept exactly as returned (never edited). */
+export interface ProviderSegment {
+  speaker: string
+  start: number | null
+  end: number | null
+  text: string
+}
+
 export interface InterviewTranscript {
   id: string
   interviewId: string
@@ -23,6 +31,12 @@ export interface InterviewTranscript {
   fileName: string
   /** Exactly as imported — never modified after cleaning or correction. */
   rawText: string
+  /** Sprint 6B: the recording this was transcribed from ('' for pasted/uploaded text). */
+  recordingId: string
+  /** What the audio captured. "microphone" means only the user's side may be present. */
+  captureSource: 'microphone' | 'tab_audio' | 'uploaded_file' | ''
+  provider: string
+  providerSegments: ProviderSegment[]
   language: 'en' | 'zh' | 'mixed'
   segments: TranscriptSegment[]
   createdAt: number
@@ -202,6 +216,12 @@ export function parseTranscripts(raw: unknown): InterviewTranscript[] {
             sourceType: ['txt', 'vtt', 'srt', 'audio'].includes(r.sourceType) ? r.sourceType : 'paste',
             fileName: str(r.fileName),
             rawText: r.rawText,
+            recordingId: str(r.recordingId),
+            captureSource: ['microphone', 'tab_audio', 'uploaded_file'].includes(r.captureSource) ? r.captureSource : '',
+            provider: str(r.provider),
+            providerSegments: Array.isArray(r.providerSegments)
+              ? r.providerSegments.flatMap((s: Record<string, unknown>) => (s && typeof s.text === 'string' ? [{ speaker: str(s.speaker), start: numOrNull(s.start), end: numOrNull(s.end), text: s.text }] : []))
+              : [],
             language: r.language === 'zh' || r.language === 'mixed' ? r.language : 'en',
             segments: Array.isArray(r.segments)
               ? r.segments.flatMap((s: Record<string, unknown>) =>
@@ -226,4 +246,38 @@ export function parseTranscripts(raw: unknown): InterviewTranscript[] {
         ]
       : [],
   )
+}
+
+/**
+ * A transcript from provider output. The provider's text is the raw text; segments
+ * start with the provider's speaker labels ("Speaker 1"…) and speaker "unknown" —
+ * the user maps labels to Interviewer / You. Nothing is guessed from a microphone-only capture.
+ */
+export function transcriptFromProvider(x: {
+  id: string
+  interviewId: string
+  recordingId: string
+  fileName: string
+  captureSource: InterviewTranscript['captureSource']
+  provider: string
+  language: InterviewTranscript['language']
+  rawText: string
+  segments: ProviderSegment[]
+}): InterviewTranscript {
+  const now = Date.now()
+  return {
+    id: x.id,
+    interviewId: x.interviewId,
+    sourceType: 'audio',
+    fileName: x.fileName,
+    rawText: x.rawText,
+    recordingId: x.recordingId,
+    captureSource: x.captureSource,
+    provider: x.provider,
+    providerSegments: x.segments.map((s) => ({ ...s })),
+    language: x.language,
+    segments: x.segments.map((s) => ({ id: crypto.randomUUID(), speaker: 'unknown', label: s.speaker, startTime: s.start, endTime: s.end, text: s.text, question: false })),
+    createdAt: now,
+    updatedAt: now,
+  }
 }

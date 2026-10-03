@@ -26,6 +26,20 @@ export const ERROR_CODES = [
   'transcription_unavailable',
   'unsupported_file',
   'missing_question',
+  // Sprint 6B — recording & transcription
+  'transcription_failed',
+  'file_too_large',
+  'unsupported_media',
+  'empty_file',
+  'media_missing',
+  'permission_denied',
+  'no_device',
+  'device_busy',
+  'device_lost',
+  'storage_full',
+  'recorder_error',
+  'unsupported',
+  'insecure',
 ] as const
 export type ErrorCode = (typeof ERROR_CODES)[number]
 

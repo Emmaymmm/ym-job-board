@@ -175,11 +175,11 @@ Before and after each real interview: Game Plan → stories → practice → tra
 
 **AI modes** — Claude (12 focused, schema-validated endpoints under `/api/ai/interview/*`), Demo (no API key: literal keyword matching, templates and measured signals, labelled *Demo rules* plus a banner on the Game Plan), Unavailable (no AI server: the same local rules plus every manual workflow). Malformed AI output is rejected with a clear error.
 
-**Audio and privacy** — no transcription service is connected (`lib/transcription.ts` is the provider boundary). An attached recording keeps only its name, type and size; the file stays on the device and plays only until reload. Transcripts stay in this browser and are sent to Claude only when you press an analysing button. Deleting a transcript keeps the interview, Question Bank entries and learnings unless you choose otherwise; deleting an interview keeps stories, questions, practice and learnings.
+**Audio and privacy** — since Sprint 6B, recordings, uploads and transcription are handled by the [Interview Companion](#interview-companion--recording-sprint-6b) (audio in IndexedDB, transcription through the local server, never to Claude). Transcripts stay in this browser and are sent to Claude only when you press an analysing button. Deleting a transcript keeps the interview, Question Bank entries and learnings unless you choose otherwise; deleting an interview keeps stories, questions, practice and learnings.
 
 **Storage** — schema v5 (additive): `interviews`, `story-bank`, `interview-questions`, `practice-attempts` (sessions + attempts), `interview-transcripts`, `interview-reviews`, `interview-learnings`, `interview-playbook`, `core-answers`. The JSON backup (v2) includes these plus the Career Brain and Goals; v1 backups still restore and leave newer data untouched.
 
-**Known limitations** — no audio transcription; demo mode cannot judge meaning, only literal signals; durations without timestamps are estimates; speaker detection is heuristic; all data is per browser.
+**Known limitations** — transcription needs a configured provider (Sprint 6B); demo mode cannot judge meaning, only literal signals; durations without timestamps are estimates; speaker detection is heuristic; all data is per browser.
 
 ## Application Assistant — browser extension (Sprint 6A)
 
@@ -201,7 +201,7 @@ npm run ext:package      # optional: extension/ym-application-assistant.zip
 
 Branded Chrome 137+ cannot load unpacked extensions from the command line, but *Load unpacked* in `chrome://extensions` works. Edge (Chromium) should work the same way but was not tested; Firefox and Safari are not supported.
 
-**How data reaches the extension.** The extension cannot read this app's storage, and job sites cannot either. A bridge content script runs **only on the Career Workspace's own origin** and exchanges `window.postMessage` messages with the app. *Sync to Extension* sends a sanitized **Autofill Profile** (`src/shared/autofill.ts`): the confirmed Application Profile (name, contact, links, education, experience dates, skills), the Answer Library (market-specific values kept separate), résumé references, applications (for matching; JD only for unsent ones), confirmed Career Facts and story summaries. Never synced: profile notes, imported documents, interview transcripts or recordings, reviews, fact proposals, search feedback, application notes and messages. Settings shows Not synced / Synced / **Outdated** (the profile's content hash changed since the last sync).
+**How data reaches the extension.** The extension cannot read this app's storage, and job sites cannot either. A bridge content script runs **only on the Career Workspace's own origin** and exchanges `window.postMessage` messages with the app. *Sync to Extension* sends a sanitized **Autofill Profile** (`src/shared/autofill.ts`): the confirmed Application Profile (name, contact, links, education, experience dates, skills), the Answer Library (market-specific values kept separate), résumé references, applications (for matching; JD only for unsent ones), confirmed Career Facts and story summaries. Since Sprint 6B it also sends the minimum the Interview Companion needs about upcoming and recent interviews (id, company, role, round, date/time, meeting link, status, whether a transcript exists, number of recordings). Never synced: profile notes, imported documents, interview transcripts, audio, reviews, fact proposals, search feedback, application notes and messages. Settings shows Not synced / Synced / **Outdated** (the profile's content hash changed since the last sync).
 
 Actions you take in the panel are queued in the extension and applied by the app the next time it is open: *Mark as Applied*, *Create Application from Page*, *Save to Application Materials* (job-specific, never the universal Answer Library), and **suggested updates** when you correct a factual value on a form (e.g. a phone number) — those wait under *Suggested updates* until you apply them. Formatting or wording changes are not learned.
 
@@ -221,6 +221,68 @@ Every field supports Insert / Edit / Skip / Show; a value you change becomes **E
 **Testing.** `extension/harness/` holds mock Greenhouse / Lever / Ashby / Workday / generic / no-job pages that run the same core code beside the real side panel (`http://localhost:5173/extension/harness/index.html?page=greenhouse`, `&ai=offline|mock`), and `bridge.html`, which runs the real bridge inside the app. These are test fixtures, not real ATS pages.
 
 **Limitations** — custom dropdowns (e.g. Workday) are shown but chosen by you; ATS markup changes over time, so adapters may need updates; iframe-embedded forms work where the frame's host is permitted; Answer Library entries are single-language (shown for review, never translated, when the form's language differs); data is per browser profile.
+
+## Interview Companion — recording (Sprint 6B)
+
+A **capture tool, not a live copilot.** It records only after you press **Start Recording** (every time, including on a matching meeting page), shows only the interview name, a recording indicator, the timer, Pause and Stop while it runs, and turns the recording into a transcript for the existing Transcript → Review → Question Bank → Learnings flow afterwards. There are no live suggestions, no live transcript and no AI during the interview.
+
+**Where** — Interview Workspace → **Transcript** → *Recording* card (Start Recording · Upload Recording · Paste Transcript), with a recording bar at the bottom of every page while it runs; **Practice** → *Record Answer*; and the extension's **Interview Companion** side panel.
+
+**Capture modes**
+
+| Mode | Status |
+| --- | --- |
+| **Microphone only** | Implemented. Records your microphone (echo cancellation, noise suppression, auto gain; Opus/WebM at 64 kbps, about 0.5 MB per minute). |
+| **Uploaded recording** | Implemented. MP3, M4A, WAV, WebM, MP4, up to the device limit (500 MB by default). |
+| Tab audio / Tab + microphone | **Not implemented.** Nothing in the UI offers it. |
+
+**What "Microphone only" means.** Only what your microphone hears is recorded. The interviewer is included only if your microphone picks them up (for example from laptop speakers); with headphones it is usually just you. Recordings, transcripts and reviews are labelled *Capture source: Microphone only*, speakers start as *Unknown*, and the review notes that interviewer questions may be missing. Zoom and Teams **desktop apps** are not captured in any way, and the extension does not capture tab audio on Meet, Zoom web or Teams web.
+
+**Recording in the app** runs in that tab. Audio is written to IndexedDB in 5-second chunks, so a closed or reloaded tab loses at most the last few seconds; the next time the app opens it shows **Incomplete Recording Found** → Recover / Delete. Pause / Resume is supported. A disconnected microphone, revoked permission, full storage or recorder error stops the recording and keeps what was captured. The browser asks for the microphone only when you press Start; a one-time disclosure ("Recording can involve other people…") comes first.
+
+**Recording in the extension** runs in an offscreen document (`chrome.offscreen`, reason `USER_MEDIA`), so it **keeps recording when the side panel is closed**; reopening the panel shows the live view again, and the toolbar icon shows **REC** (or **II** when paused) on every tab. The offscreen recorder cannot show Chrome's microphone prompt, so the side panel asks first (only when you press Start); if Chrome will not show the prompt there, a small extension tab asks once. If the browser or extension restarts mid-recording, the panel says the recording stopped and offers Recover / Delete for the saved chunks.
+
+**Interview linking** — a recording always belongs to an interview chosen before you start (company, role and round are shown). In the extension, meeting pages are recognised from the tab URL only: Google Meet codes, Zoom meeting numbers (`/j/<id>`, `/wc/<id>`) and Teams `meetup-join` links. One matching upcoming interview is suggested (*Upcoming Interview Found → Use This Interview*); several matches are listed and none is chosen for you; no match means you choose or **Create Interview** (company, role, round, date). Quick-created interviews and finished recordings are queued in the extension and applied by the Career Workspace the next time it is open, through the existing bridge. The media is streamed to the app over an extension port that only accepts the app's own origin, stored in the app's IndexedDB, and deleted from the extension only after the app confirms it was stored. If the app is closed, nothing is lost: the recording stays in the extension (*Saved locally · will be added to the interview next time the Career Workspace is open*) and can be downloaded.
+
+**Side panel modes** — one extension, two tools. Auto mode shows the Application Assistant on job platforms or pages with a detected form, the Interview Companion on meeting pages or while recording, and a neutral home elsewhere; the switch at the top changes it (hidden while recording).
+
+**Transcription architecture**
+
+```
+browser (app)  ──audio──▶  Career Workspace local server  ──audio──▶  transcription provider
+               /api/transcription/transcribe                (adapter: OpenAI-compatible)
+transcript ──▶ existing Interview Transcript ──(only when you press a Review/Extract button)──▶ Claude
+```
+
+The browser never talks to the provider and never holds its key. `src/lib/transcription.ts` defines `TranscriptionProvider { id, status, isConfigured, getCapabilities, transcribe }` and `transcribeInterview({ recording, blob, languageHint, speakerDiarization })`, which returns `{ rawText, language, duration, segments, speakers, timestamps, providerMetadata }`. `server/transcription.ts` holds the provider adapters; the only one shipped is **OpenAI-compatible `/audio/transcriptions`** (OpenAI, or any server that copies that API, such as a local Whisper server). Audio is never sent to Claude.
+
+**Configure transcription** — in `.env.local`, then restart `npm run dev`:
+
+```bash
+TRANSCRIPTION_PROVIDER=openai-compatible        # or "openai"
+TRANSCRIPTION_API_KEY=sk-...                    # not needed for a localhost server
+TRANSCRIPTION_BASE_URL=https://api.openai.com/v1
+TRANSCRIPTION_MODEL=whisper-1                   # timestamps; gpt-4o-transcribe-diarize = speaker separation
+TRANSCRIPTION_MAX_MB=25                         # the provider's upload limit (OpenAI: 25)
+```
+
+Settings → **Interview Companion** shows Connected / Not Configured, the provider and model, its retention note, microphone permission, storage used and free, *Keep recording after transcription*, the default language (Auto / English / Chinese / Mixed — English and Chinese are sent as a hint, Auto and Mixed let the provider detect) and *Speaker separation* when the model supports it. Files larger than `TRANSCRIPTION_MAX_MB` stay on the device and show *File too large for current transcription provider* (compressing or splitting is not implemented).
+
+**Without a provider** (also in demo mode) recording, upload, download, playback and manual transcripts all work; after Stop the card says *Recording saved locally. Transcription is not configured.* with Download, Upload Transcript, Paste Transcript and Delete. No transcript is ever invented from audio.
+
+**After transcription** — status goes Queued → Uploading (with progress) → Processing → Completed / Failed. The provider's text and segments are stored unchanged (`rawText`, `providerSegments`) next to the editable segments; an interview has one transcript, and replacing it with a new recording's transcription asks first. *Transcript ready* offers Open Transcript, Review Speakers and Start Interview Review (the existing review, question extraction and learnings). Diarized output is labelled *Speaker 1, Speaker 2…*; map each label once to Interviewer / You in the existing speaker editor. A failed transcription keeps the recording and offers **Retry**. Text is never translated.
+
+**Retention and deletion** — *Keep recording after transcription* is **off** by default: after a successful transcription the audio is kept 7 days, then deleted automatically (the transcript stays); *Keep Recording* or the setting keeps it. **Delete** asks *Delete recording only* (default, keeps the transcript and a history line) or *Delete recording + transcript*. Orphaned media, recordings of deleted interviews, expired audio and stray chunks are cleaned up when the app opens. The provider retention note shown in Settings is honest: the OpenAI-compatible endpoint does not create a stored file, so there is nothing for the app to delete there and no deletion API is called; the provider's own policy applies.
+
+**Storage and backup** — recording metadata lives in `localStorage` (`interview-recordings`, `recording-settings`, schema v7); audio lives only in IndexedDB (`ym-media`). The JSON backup includes the metadata and transcripts but **never audio**. Recordings are stored on this device only and are not synced. The app warns before recording when the browser reports little free space (under about 90 minutes of audio) and refuses to start when there is almost none.
+
+**Practice recording** — *Record Answer* uses the same recorder with purpose `practice`; Transcribe (or *Type it myself*) fills the answer, the recorded length becomes the attempt's duration, and practice recordings never become interview transcripts or reviews.
+
+**Privacy and security** — audio and transcript text are never written to the console; the provider key stays in the local server; meeting sites get no content scripts (the extension reads only the tab URL); the extension still never submits forms. New permissions: `offscreen`, and host access to `https://meet.google.com/*`, `https://*.zoom.us/*`, `https://teams.microsoft.com/*` (needed only to read those tabs' URLs for matching). No `tabCapture`, no microphone permission at install.
+
+**Testing** — tested in Chromium (Playwright) with a fake microphone device and the real unpacked extension: recording, pause/resume, stop, download, upload validation, permission denial, interruption + recovery, low-storage warning, panel close/reopen while recording, offline hand-off to the app and the Greenhouse regression. Transcription was tested through the real local server against a **mock** OpenAI-compatible provider (success, failure, diarized output); a real provider was not called. Meeting pages were **mock pages served at the real Meet/Zoom URLs** (the test environment cannot reach those sites), so behaviour on live Meet, Zoom web and Teams web pages is untested.
+
+**Known limitations** — microphone only (no tab or system audio); no Zoom/Teams desktop support; an app recording stops if its tab is closed (recoverable up to the last chunk); in the real side panel, whether Chrome shows the microphone prompt in the panel itself or needs the one-time tab was not verifiable with automated Chrome; MP4/M4A playback depends on the browser's codecs; large files are not compressed or split; speaker detection depends on the provider; recordings do not sync between devices.
 
 ## Calendar
 
