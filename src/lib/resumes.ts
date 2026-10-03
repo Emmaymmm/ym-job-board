@@ -1,0 +1,350 @@
+// Résumé Library. Tracks × languages × versions. Chinese and English résumés
+// are independent wording layers over shared Career Facts: nothing here ever
+// copies or translates one language into the other.
+import type { CareerFact } from './careerFacts'
+import type { Market } from './markets'
+import type { ParsedResume } from './schemas'
+
+export type ResumeLang = 'en' | 'zh'
+export const RESUME_LANGS: readonly ResumeLang[] = ['en', 'zh']
+
+/**
+ * draft        — new or AI-generated, not yet approved
+ * needs_review — a linked Career Fact changed; the wording may need updating
+ * confirmed    — reviewed and accepted by the user
+ * locked       — wording explicitly finalized; only explicit user actions change it
+ */
+export type ContentState = 'draft' | 'needs_review' | 'confirmed' | 'locked'
+export const CONTENT_STATES: readonly ContentState[] = ['draft', 'needs_review', 'confirmed', 'locked']
+
+/** An AI suggestion kept beside the text, never applied without an explicit action. */
+export interface UnitSuggestion {
+  text: string
+  reason: string
+  requirement: string
+  source: 'optimize' | 'tailor' | 'fact_update'
+  engine: 'ai' | 'demo'
+  createdAt: number
+}
+
+/** The smallest editable piece of a résumé: a bullet, the summary, a skills line. */
+export interface ResumeUnit {
+  id: string
+  text: string
+  state: ContentState
+  sourceFactIds: string[]
+  suggestion: UnitSuggestion | null
+  /** Set when a linked fact changed while the unit was locked: "Update available". */
+  factChangedAt: number
+  /** For tailored copies: the base-résumé unit this was copied from ("Apply Improvement to Base"). */
+  originId: string
+  updatedAt: number
+}
+
+export interface ResumeEntry {
+  id: string
+  /** Company / project / school. */
+  heading: string
+  /** Role / degree. */
+  subheading: string
+  dates: string
+  units: ResumeUnit[]
+}
+
+export interface ResumeSections {
+  name: string
+  contact: string
+  summary: ResumeUnit
+  experience: ResumeEntry[]
+  projects: ResumeEntry[]
+  education: ResumeEntry[]
+  skills: ResumeUnit[]
+}
+
+export type EntrySection = 'experience' | 'projects' | 'education'
+export const ENTRY_SECTIONS: readonly EntrySection[] = ['experience', 'projects', 'education']
+
+export interface ResumeTrack {
+  id: string
+  name: string
+  description: string
+  /** Words that suggest this track for a JD (used by demo track recommendation). */
+  keywords: string[]
+  builtin: boolean
+}
+
+export interface ResumeVersion {
+  id: string
+  kind: 'base' | 'tailored'
+  trackId: string
+  language: ResumeLang
+  market: Market | ''
+  name: string
+  version: number
+  /** Tailored copies only. */
+  applicationId: string
+  opportunityId: string
+  baseResumeId: string
+  sections: ResumeSections
+  archived: boolean
+  /** Facts the user chose not to include in this résumé ("Ignore for This Resume"). */
+  ignoredFactIds: string[]
+  createdAt: number
+  updatedAt: number
+}
+
+export interface ResumeLibrary {
+  tracks: ResumeTrack[]
+  resumes: ResumeVersion[]
+}
+
+export const DEFAULT_TRACKS: ResumeTrack[] = [
+  {
+    id: 'ai-product',
+    name: 'AI Product',
+    description: 'Product thinking, AI product projects, user and data insight.',
+    keywords: ['product', 'roadmap', 'user', 'requirement', 'prd', '产品', '需求', '用户', 'ai产品', '产品经理', '运营'],
+    builtin: true,
+  },
+  {
+    id: 'fde',
+    name: 'FDE / AI Solutions',
+    description: 'Implementation, client problem-solving, solution delivery.',
+    keywords: ['solution', 'implementation', 'deploy', 'client', 'customer', 'consult', 'fde', 'forward deployed', 'stakeholder', '解决方案', '实施', '客户', '交付', '售前', '顾问'],
+    builtin: true,
+  },
+]
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
+const isState = (v: unknown): v is ContentState => (CONTENT_STATES as readonly unknown[]).includes(v)
+
+export function newUnit(text = '', state: ContentState = 'draft', sourceFactIds: string[] = []): ResumeUnit {
+  return { id: crypto.randomUUID(), text, state, sourceFactIds, suggestion: null, factChangedAt: 0, originId: '', updatedAt: Date.now() }
+}
+
+export function newEntry(heading = '', subheading = '', dates = '', units: ResumeUnit[] = []): ResumeEntry {
+  return { id: crypto.randomUUID(), heading, subheading, dates, units }
+}
+
+export const emptySections = (): ResumeSections => ({ name: '', contact: '', summary: newUnit(), experience: [], projects: [], education: [], skills: [] })
+
+function parseUnit(raw: unknown): ResumeUnit {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const s = r.suggestion as Record<string, unknown> | null | undefined
+  return {
+    id: typeof r.id === 'string' ? r.id : crypto.randomUUID(),
+    text: str(r.text),
+    state: isState(r.state) ? r.state : 'draft',
+    sourceFactIds: Array.isArray(r.sourceFactIds) ? r.sourceFactIds.filter((x): x is string => typeof x === 'string') : [],
+    suggestion:
+      s && typeof s.text === 'string'
+        ? {
+            text: s.text,
+            reason: str(s.reason),
+            requirement: str(s.requirement),
+            source: s.source === 'tailor' || s.source === 'fact_update' ? s.source : 'optimize',
+            engine: s.engine === 'demo' ? 'demo' : 'ai',
+            createdAt: Number(s.createdAt) || Date.now(),
+          }
+        : null,
+    factChangedAt: Number(r.factChangedAt) || 0,
+    originId: str(r.originId),
+    updatedAt: Number(r.updatedAt) || Date.now(),
+  }
+}
+
+function parseEntry(raw: unknown): ResumeEntry {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  return {
+    id: typeof r.id === 'string' ? r.id : crypto.randomUUID(),
+    heading: str(r.heading),
+    subheading: str(r.subheading),
+    dates: str(r.dates),
+    units: Array.isArray(r.units) ? r.units.map(parseUnit) : [],
+  }
+}
+
+export function parseSections(raw: unknown): ResumeSections {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(parseEntry) : [])
+  return {
+    name: str(r.name),
+    contact: str(r.contact),
+    summary: parseUnit(r.summary),
+    experience: list(r.experience),
+    projects: list(r.projects),
+    education: list(r.education),
+    skills: Array.isArray(r.skills) ? r.skills.map(parseUnit) : [],
+  }
+}
+
+export function parseResumeLibrary(raw: unknown): ResumeLibrary {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const tracks: ResumeTrack[] = Array.isArray(r.tracks)
+    ? r.tracks.flatMap((t) =>
+        t && typeof t.id === 'string' && str(t.name)
+          ? [{ id: t.id, name: str(t.name), description: str(t.description), keywords: Array.isArray(t.keywords) ? t.keywords.filter((k: unknown): k is string => typeof k === 'string') : [], builtin: t.builtin === true }]
+          : [],
+      )
+    : []
+  // Built-in tracks are always present (the user may rename them).
+  for (const d of DEFAULT_TRACKS) if (!tracks.some((t) => t.id === d.id)) tracks.push(d)
+  const resumes: ResumeVersion[] = Array.isArray(r.resumes)
+    ? r.resumes.flatMap((v) =>
+        v && typeof v.id === 'string' && typeof v.trackId === 'string' && (v.language === 'en' || v.language === 'zh')
+          ? [
+              {
+                id: v.id,
+                kind: v.kind === 'tailored' ? 'tailored' : 'base',
+                trackId: v.trackId,
+                language: v.language,
+                market: v.market === 'cn' || v.market === 'my' ? v.market : '',
+                name: str(v.name),
+                version: Number(v.version) || 1,
+                applicationId: str(v.applicationId),
+                opportunityId: str(v.opportunityId),
+                baseResumeId: str(v.baseResumeId),
+                sections: parseSections(v.sections),
+                archived: v.archived === true,
+                ignoredFactIds: Array.isArray(v.ignoredFactIds) ? v.ignoredFactIds.filter((x: unknown): x is string => typeof x === 'string') : [],
+                createdAt: Number(v.createdAt) || Date.now(),
+                updatedAt: Number(v.updatedAt) || Date.now(),
+              } satisfies ResumeVersion,
+            ]
+          : [],
+      )
+    : []
+  return { tracks, resumes }
+}
+
+// --- Traversal ---------------------------------------------------------
+
+export function allUnits(s: ResumeSections): ResumeUnit[] {
+  return [s.summary, ...ENTRY_SECTIONS.flatMap((k) => s[k].flatMap((e) => e.units)), ...s.skills]
+}
+
+/** Apply `fn` to the unit with this id; everything else is returned unchanged. */
+export function mapUnit(s: ResumeSections, unitId: string, fn: (u: ResumeUnit) => ResumeUnit): ResumeSections {
+  const m = (u: ResumeUnit) => (u.id === unitId ? fn(u) : u)
+  return {
+    ...s,
+    summary: m(s.summary),
+    experience: s.experience.map((e) => ({ ...e, units: e.units.map(m) })),
+    projects: s.projects.map((e) => ({ ...e, units: e.units.map(m) })),
+    education: s.education.map((e) => ({ ...e, units: e.units.map(m) })),
+    skills: s.skills.map(m),
+  }
+}
+
+export const findUnit = (s: ResumeSections, unitId: string) => allUnits(s).find((u) => u.id === unitId)
+
+/** Deep copy with fresh ids — wording, states and fact links are kept. Used for tailored copies and new versions. */
+export function cloneSections(s: ResumeSections): ResumeSections {
+  const u = (x: ResumeUnit): ResumeUnit => ({ ...x, id: crypto.randomUUID(), suggestion: null, originId: x.id })
+  const e = (x: ResumeEntry): ResumeEntry => ({ ...x, id: crypto.randomUUID(), units: x.units.map(u) })
+  return { ...s, summary: u(s.summary), experience: s.experience.map(e), projects: s.projects.map(e), education: s.education.map(e), skills: s.skills.map(u) }
+}
+
+/** May the system (AI, tailoring, fact updates) change this unit's text without an explicit user action? */
+export const isProtected = (u: ResumeUnit) => u.state === 'confirmed' || u.state === 'locked'
+
+// --- Update status -------------------------------------------------------
+
+/**
+ * Facts confirmed individually (not bulk-extracted) that this base résumé
+ * doesn't represent and the user hasn't ignored. These are "Update Available"
+ * prompts; nothing is changed automatically.
+ */
+export function newFactsFor(resume: ResumeVersion, facts: CareerFact[]): CareerFact[] {
+  if (resume.kind !== 'base' || resume.archived) return []
+  const linked = new Set(allUnits(resume.sections).flatMap((u) => u.sourceFactIds))
+  return facts.filter(
+    (f) =>
+      f.origin !== 'profile_extract' &&
+      f.createdAt > resume.createdAt &&
+      (!f.trackHint || f.trackHint === resume.trackId) &&
+      !linked.has(f.id) &&
+      !resume.ignoredFactIds.includes(f.id),
+  )
+}
+
+export type ResumeStatus = 'up_to_date' | 'needs_review' | 'update_available' | 'locked'
+
+export function resumeStatus(resume: ResumeVersion, facts: CareerFact[]): ResumeStatus {
+  const units = allUnits(resume.sections).filter((u) => u.text.trim())
+  if (units.some((u) => u.state === 'needs_review' || u.factChangedAt)) return 'needs_review'
+  if (newFactsFor(resume, facts).length) return 'update_available'
+  if (units.length && units.every((u) => u.state === 'locked')) return 'locked'
+  return 'up_to_date'
+}
+
+/**
+ * A linked fact changed (a factual change, not a wording one): flag the units
+ * that cite it. Text is never touched; locked units only get an indicator.
+ */
+export function flagFactChange(lib: ResumeLibrary, factId: string): ResumeLibrary {
+  const now = Date.now()
+  return {
+    ...lib,
+    resumes: lib.resumes.map((r) => {
+      const hits = allUnits(r.sections).filter((u) => u.sourceFactIds.includes(factId))
+      if (!hits.length) return r
+      let sections = r.sections
+      for (const u of hits) sections = mapUnit(sections, u.id, (x) => (x.state === 'locked' ? { ...x, factChangedAt: now } : { ...x, state: 'needs_review' }))
+      return { ...r, sections, updatedAt: now }
+    }),
+  }
+}
+
+/** "Company — Track — EN" */
+export const tailoredName = (company: string, trackName: string, lang: ResumeLang) => `${company} — ${trackName} — ${lang.toUpperCase()}`
+
+/** Plain text, for copying and for AI context. */
+export function sectionsToText(s: ResumeSections, lang: ResumeLang): string {
+  const h = lang === 'zh' ? { summary: '个人总结', experience: '工作经历', projects: '项目经历', education: '教育背景', skills: '技能' } : { summary: 'Summary', experience: 'Experience', projects: 'Projects', education: 'Education', skills: 'Skills' }
+  const out: string[] = []
+  if (s.name) out.push(s.name)
+  if (s.contact) out.push(s.contact)
+  if (s.summary.text.trim()) out.push('', h.summary, s.summary.text.trim())
+  for (const k of ENTRY_SECTIONS) {
+    if (!s[k].length) continue
+    out.push('', h[k])
+    for (const e of s[k]) {
+      out.push([e.heading, e.subheading, e.dates].filter(Boolean).join(' | '))
+      for (const u of e.units) if (u.text.trim()) out.push(`- ${u.text.trim()}`)
+    }
+  }
+  if (s.skills.some((u) => u.text.trim())) out.push('', h.skills, ...s.skills.filter((u) => u.text.trim()).map((u) => u.text.trim()))
+  return out.join('\n').trim()
+}
+
+/** Where a fact's bullet belongs: an entry with the fact's subject (created if missing), or Skills. */
+export function addUnitForFact(s: ResumeSections, fact: CareerFact, unit: ResumeUnit): ResumeSections {
+  if (fact.category === 'skill') return { ...s, skills: [...s.skills, unit] }
+  const key: EntrySection = fact.category === 'project' ? 'projects' : fact.category === 'education' ? 'education' : 'experience'
+  const subject = fact.subject.trim()
+  const i = s[key].findIndex((e) => subject && e.heading.trim().toLowerCase() === subject.toLowerCase())
+  if (i >= 0) return { ...s, [key]: s[key].map((e, j) => (j === i ? { ...e, units: [...e.units, unit] } : e)) }
+  return { ...s, [key]: [...s[key], newEntry(subject, '', '', [unit])] }
+}
+
+/** Reorder entries by id; ids not listed keep their relative order at the end. */
+export function reorderEntries(entries: ResumeEntry[], ids: string[]): ResumeEntry[] {
+  const rank = new Map(ids.map((id, i) => [id, i]))
+  return [...entries].sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9))
+}
+
+/** Imported text is the user's own existing wording, so it starts confirmed. */
+export function sectionsFromParsed(p: ParsedResume): ResumeSections {
+  const entries = (list: ParsedResume['experience']) => list.map((e) => newEntry(e.heading, e.subheading, e.dates, e.bullets.map((b) => newUnit(b.text, 'confirmed', b.factIds))))
+  return {
+    name: p.name,
+    contact: p.contact,
+    summary: newUnit(p.summary, p.summary ? 'confirmed' : 'draft'),
+    experience: entries(p.experience),
+    projects: entries(p.projects),
+    education: entries(p.education),
+    skills: p.skills.filter(Boolean).map((s) => newUnit(s, 'confirmed')),
+  }
+}
+

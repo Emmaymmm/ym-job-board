@@ -1,0 +1,9 @@
+body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #222; background: #fff; }
+.wrap { max-width: 720px; margin: 0 auto; padding: 24px; }
+label { display: block; font-size: 14px; margin: 14px 0 4px; }
+input[type=text], input[type=email], input[type=tel], input[type=url], input[type=number], input:not([type]), select, textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #bbb; border-radius: 4px; font-size: 14px; }
+textarea { min-height: 80px; }
+fieldset { border: 1px solid #ddd; margin: 16px 0; padding: 8px 12px 12px; }
+.inline label { display: inline; margin-right: 12px; }
+button { margin-top: 20px; padding: 10px 18px; font-size: 14px; }
+.hint { color: #777; font-size: 12px; }

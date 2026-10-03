@@ -1,0 +1,281 @@
+import { useState } from 'react'
+import { useCareer } from '../career/context'
+import { JdStep } from '../components/studio/JdStep'
+import { MaterialsStep } from '../components/studio/MaterialsStep'
+import { OverviewStep } from '../components/studio/OverviewStep'
+import { ResumeStep } from '../components/studio/ResumeStep'
+import { ReviewStep } from '../components/studio/ReviewStep'
+import type { StudioCtx, StudioStep } from '../components/studio/types'
+import { kindLabel } from '../components/discover/labels'
+import { ProposalActions } from '../components/resume/ResumeEditor'
+import { AiModeBadge } from '../components/ui/AiModeBadge'
+import { useAssistant } from '../assistant/context'
+import { Button } from '../components/ui/Button'
+import { Icon } from '../components/ui/Icon'
+import { Segmented } from '../components/ui/Segmented'
+import { errorText, useI18n } from '../i18n/context'
+import type { MessageKey } from '../i18n/en'
+import { opportunityActions } from '../lib/actions'
+import { factLine, relevantFacts } from '../lib/careerFacts'
+import { MARKETS } from '../lib/markets'
+import { inferSource, suggestResumeLanguage, type Opportunity } from '../lib/opportunities'
+import type { Profile } from '../types/job'
+import type { ResumeLang } from '../lib/resumes'
+import { STAGE_META } from '../lib/stages'
+import { emptyStudio, type StudioState } from '../lib/studio'
+import type { Job, JobInput } from '../types/job'
+
+interface StudioPageProps {
+  jobId: string
+  jobs: Job[]
+  updateJobWith: (id: string, fn: (job: Job) => Partial<JobInput>) => void
+  opportunities: Opportunity[]
+  setOpportunities: React.Dispatch<React.SetStateAction<Opportunity[]>>
+  profile: Profile
+  onBack: () => void
+  onOpenLibrary: () => void
+  /** Settings → Application Assistant (setup instructions when the extension isn't detected). */
+  onOpenAssistant: () => void
+}
+
+const STEPS: StudioStep[] = ['overview', 'jd', 'resume', 'materials', 'review']
+
+/**
+ * Application Studio: one focused workspace per application. AI prepares;
+ * the user reviews, opens the original posting, applies and marks Applied.
+ */
+export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOpportunities, profile, onBack, onOpenLibrary, onOpenAssistant }: StudioPageProps) {
+  const assistant = useAssistant()
+  const [assistNote, setAssistNote] = useState('')
+  const { t, lang } = useI18n()
+  const { library, facts } = useCareer()
+  const [step, setStep] = useState<StudioStep>('overview')
+  const job = jobs.find((j) => j.id === jobId)
+
+  if (!job) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 pt-12 text-center sm:px-8">
+        <p className="text-[14px] text-ink-2">{t('st.notFound')}</p>
+        <Button className="mt-4" onClick={onBack}>
+          {t('st.back')}
+        </Button>
+      </div>
+    )
+  }
+
+  const opp = job.opportunityId ? opportunities.find((o) => o.id === job.opportunityId) : undefined
+  const linkedDeleted = !!job.opportunityId && !opp
+  const studio = job.studio ?? emptyStudio()
+  const setStudio = (fn: (s: StudioState) => StudioState) => updateJobWith(job.id, (j) => ({ studio: fn(j.studio ?? emptyStudio()) }))
+  const jd = opp ? opp.jd : job.jd
+  const setJd = (value: string) => (opp ? setOpportunities((prev) => prev.map((o) => (o.id === opp.id ? { ...o, jd: value, updatedAt: Date.now() } : o))) : updateJobWith(job.id, () => ({ jd: value })))
+  const market = job.market
+  const source = opp?.source ?? inferSource(job.link, job.source)
+
+  // Recommendation: JD analysis, else the opportunity's (possibly user-set) choice, else language rules.
+  const rec = studio.jdAnalysis?.suggestedLanguage ?? (opp?.resumeLanguageSet ? opp.resumeLanguage : suggestResumeLanguage(market, jd))
+  const recReason =
+    studio.jdAnalysis?.languageReason ||
+    t(market === 'my' ? 'st.reason.my' : !jd.trim() ? 'st.reason.noJd' : rec === 'zh' ? 'st.reason.zh' : rec === 'en' ? 'st.reason.en' : 'st.reason.mixed')
+  const language: ResumeLang | '' = studio.language || (rec === 'undecided' ? '' : rec)
+
+  const track = library.tracks.find((x) => x.id === (studio.trackId || studio.jdAnalysis?.suggestedTrackId))
+  const bases = library.resumes.filter((r) => r.kind === 'base' && !r.archived && r.trackId === track?.id && r.language === language).sort((a, b) => b.version - a.version)
+  const base = bases.find((r) => r.id === studio.baseResumeId) ?? bases[0]
+  const tailoredFound = library.resumes.find((r) => r.id === studio.tailoredResumeId)
+  // A copy made for another language or track doesn't apply to the current choice.
+  const tailored = tailoredFound && tailoredFound.language === language && tailoredFound.trackId === track?.id ? tailoredFound : undefined
+
+  // Focused context: only the facts relevant to this job.
+  const relevant = relevantFacts(facts, `${job.role} ${jd}`, 25)
+  const ctx: StudioCtx = {
+    job,
+    opp,
+    studio,
+    setStudio,
+    updateJob: (patch) => updateJobWith(job.id, () => patch),
+    jd,
+    setJd,
+    market,
+    source,
+    language,
+    track,
+    base,
+    tailored,
+    factLines: relevant.map(factLine),
+    relevant,
+    profileNotes: [profile.basics, profile.preferences].filter((x) => x.trim()).join('\n\n'),
+    goto: setStep,
+    onOpenLibrary,
+  }
+
+  const action = opportunityActions({ source, sourceUrl: opp?.sourceUrl || job.link, company: job.company, title: job.role, market })
+  const stage = STAGE_META[job.status]
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-24 sm:px-8">
+      <button type="button" onClick={onBack} className="flex items-center gap-1 text-[13px] font-medium text-ink-2 hover:text-ink">
+        <Icon name="chevronLeft" className="size-4" />
+        {t('st.back')}
+      </button>
+
+      {/* Header */}
+      <div className="mt-4 flex flex-wrap items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-x-3 text-[13px] font-medium text-ink-3">
+            {t('st.title')}
+            <AiModeBadge />
+          </p>
+          <h2 className="mt-0.5 text-[28px] leading-tight font-bold tracking-[-0.03em] text-ink sm:text-[32px]">{job.role}</h2>
+          <p className="mt-1 text-[15px] text-ink-2">{job.company}</p>
+          <p className="mt-1.5 text-[12.5px] text-ink-3">
+            {[job.location, MARKETS[market].label[lang], opp?.sourceName || kindLabel(source, t)].filter(Boolean).join('  ·  ')}
+            <span className="ml-3 inline-flex items-center gap-1 text-ink-2">
+              <span className={`size-1.5 rounded-full ${stage.dot}`} />
+              {stage.label[lang]}
+            </span>
+          </p>
+        </div>
+        <a
+          href={action.open.href}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => setStudio((s) => ({ ...s, sourceOpenedAt: Date.now() }))}
+          className="inline-flex h-9 items-center gap-1 rounded-full bg-white px-4 text-[13px] font-medium text-ink shadow-[0_0_0_1px_rgba(0,0,0,0.08)] hover:bg-[#fafafa]"
+        >
+          {t(action.open.label)}
+          <Icon name="arrowUpRight" className="size-3.5" />
+        </a>
+        {(opp?.sourceUrl || job.link) && (
+          <Button
+            icon="clipboard"
+            onClick={() => {
+              // With the extension: open the posting; the side panel recognises this application there.
+              if (!assistant.extension) return onOpenAssistant()
+              window.open(opp?.sourceUrl || job.link, '_blank', 'noopener')
+              setAssistNote(t(assistant.status === 'synced' ? 'aa.studioHint' : 'aa.studioSyncFirst'))
+            }}
+          >
+            {t('aa.studioBtn')}
+          </Button>
+        )}
+      </div>
+      {assistNote && <p className="mt-2 text-[12.5px] text-ink-2">{assistNote}</p>}
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-white px-4 py-3 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">
+        <span className="text-[13px] font-medium text-ink">{t('st.lang')}</span>
+        <Segmented<ResumeLang>
+          label={t('st.lang')}
+          size="sm"
+          value={language || ('' as ResumeLang)}
+          onChange={(l) => setStudio((s) => ({ ...s, language: l, languageSet: true }))}
+          options={[
+            { value: 'en', label: 'English' },
+            { value: 'zh', label: '中文' },
+          ]}
+        />
+        <span className="w-full min-w-0 text-[12.5px] break-words text-ink-3 sm:w-auto sm:flex-1">
+          {rec !== 'undecided' && <span className="text-ink-2">{t('st.recLang', { lang: t(`d.lang.${rec}` as MessageKey) })} — </span>}
+          {rec === 'undecided' && !studio.language ? t('st.langUndecided') : recReason}
+        </span>
+      </div>
+
+      {linkedDeleted && <p className="mt-3 text-[12.5px] text-ink-3">{t('st.linkedDeleted')}</p>}
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <main className="min-w-0">
+          <div className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+            <Segmented<StudioStep> label={t('st.steps')} value={step} onChange={setStep} options={STEPS.map((s) => ({ value: s, label: t(`st.tab.${s}` as MessageKey) }))} />
+          </div>
+          <div className="mt-5">
+            {step === 'overview' && <OverviewStep ctx={ctx} />}
+            {step === 'jd' && <JdStep ctx={ctx} />}
+            {step === 'resume' && <ResumeStep ctx={ctx} />}
+            {step === 'materials' && <MaterialsStep ctx={ctx} />}
+            {step === 'review' && <ReviewStep ctx={ctx} />}
+          </div>
+        </main>
+        <StudioAside ctx={ctx} />
+      </div>
+    </div>
+  )
+}
+
+/** Job context and Career Brain references beside the current step. */
+function StudioAside({ ctx }: { ctx: StudioCtx }) {
+  const { t, lang } = useI18n()
+  const { agent, facts, propose, proposals, confirmProposal, dismissProposal } = useCareer()
+  const { job, jd, setJd, updateJob, track } = ctx
+  const [statement, setStatement] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const context = `${job.company} — ${job.role}`
+  const mine = proposals.filter((p) => p.context === context && !p.unitRef)
+
+  const check = async () => {
+    setBusy(true)
+    setNote('')
+    try {
+      const r = await agent.detectFact({ language: lang, statement, facts: facts.map(factLine) })
+      // Never canonical until confirmed.
+      if (r.isNewFact) propose({ text: r.fact.text, category: r.fact.category, subject: r.fact.subject, context, unitRef: null, trackHint: track?.id ?? '' })
+      else setNote(t('st.factMatched'))
+      setStatement('')
+    } catch (e) {
+      setNote(errorText(e, t))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const box = 'rounded-2xl bg-white p-4 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]'
+  return (
+    <aside className="flex min-w-0 flex-col gap-4">
+      <div className={box}>
+        <p className="text-[12px] font-medium tracking-wide text-ink-3 uppercase">{t('st.jdPanel')}</p>
+        <textarea
+          rows={10}
+          value={jd}
+          onChange={(e) => setJd(e.target.value)}
+          placeholder={t('st.jdPh')}
+          className="mt-2 block w-full resize-y rounded-xl bg-[#f5f5f7] px-3 py-2 text-[12.5px] leading-relaxed text-ink placeholder:text-ink-3/70 focus:bg-white focus:outline-none"
+        />
+      </div>
+
+      <div className={box}>
+        <p className="text-[12px] font-medium tracking-wide text-ink-3 uppercase">{t('st.tellAi')}</p>
+        <textarea
+          rows={2}
+          value={statement}
+          onChange={(e) => setStatement(e.target.value)}
+          placeholder={t('st.tellAiPh')}
+          className="mt-2 block w-full resize-none rounded-xl bg-[#f5f5f7] px-3 py-2 text-[13px] text-ink placeholder:text-ink-3/70 focus:bg-white focus:outline-none"
+        />
+        <Button className="mt-2 h-8 px-3" loading={busy} disabled={!statement.trim()} onClick={() => void check()}>
+          {t('st.check')}
+        </Button>
+        {note && <p className="mt-2 text-[12px] text-ink-3">{note}</p>}
+        {mine.map((p) => (
+          <div key={p.id} className="mt-3 rounded-xl bg-[#f5f5f7] px-3 py-2.5">
+            <p className="text-[12px] font-medium text-ink">{t('re.newFactDetected')}</p>
+            <p className="mt-0.5 text-[13px] text-ink-2">“{p.text}”</p>
+            <p className="mt-0.5 text-[12px] text-ink-3">{t('re.addToBrain')}</p>
+            <ProposalActions text={p.text} onConfirm={(text) => confirmProposal(p.id, text === p.text ? undefined : { text })} onDismiss={() => dismissProposal(p.id)} />
+          </div>
+        ))}
+      </div>
+
+      <div className={box}>
+        <p className="text-[12px] font-medium tracking-wide text-ink-3 uppercase">{t('st.notes')}</p>
+        <textarea
+          rows={4}
+          value={job.notes}
+          onChange={(e) => updateJob({ notes: e.target.value })}
+          placeholder={t('st.notesPh')}
+          className="mt-2 block w-full resize-y rounded-xl bg-[#f5f5f7] px-3 py-2 text-[13px] text-ink placeholder:text-ink-3/70 focus:bg-white focus:outline-none"
+        />
+        <p className="mt-1.5 text-[11.5px] text-ink-3">{t('st.notesHint')}</p>
+      </div>
+    </aside>
+  )
+}

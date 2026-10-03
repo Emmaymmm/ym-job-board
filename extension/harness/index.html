@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Application Assistant — test harness</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      .wrap { display: flex; height: 100vh; }
+      #page { flex: 1; border: 0; min-width: 0; }
+      #panel { width: 380px; overflow-y: auto; border-left: 1px solid #ddd; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <iframe id="page" title="Application page"></iframe>
+      <div id="panel"></div>
+    </div>
+    <script type="module" src="./harness.tsx"></script>
+  </body>
+</html>

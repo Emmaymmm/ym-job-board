@@ -1,0 +1,239 @@
+import { useState } from 'react'
+import { useCareer } from '../../career/context'
+import { errorText, useI18n } from '../../i18n/context'
+import { factLine } from '../../lib/careerFacts'
+import {
+  addUnitForFact,
+  cloneSections,
+  emptySections,
+  newUnit,
+  RESUME_LANGS,
+  resumeStatus,
+  type ResumeLang,
+  type ResumeSections,
+  sectionsFromParsed,
+  type ResumeVersion,
+} from '../../lib/resumes'
+import { Button } from '../ui/Button'
+import { Icon } from '../ui/Icon'
+import { NavButton, Sheet } from '../ui/Sheet'
+import { ResumeSheet } from '../resume/ResumeSheet'
+import { ResumeStatusTag } from '../resume/StateTag'
+
+/** Résumé Library: tracks × languages × versions, plus tailored copies. */
+export function ResumeLibraryPanel() {
+  const { t, lang: uiLang } = useI18n()
+  const { library, setLibrary, facts } = useCareer()
+  const [open, setOpen] = useState<string | null>(null)
+  const [importing, setImporting] = useState<{ trackId: string; language: ResumeLang } | null>(null)
+  const [newTrack, setNewTrack] = useState({ name: '', description: '' })
+  const [showArchived, setShowArchived] = useState(false)
+  const langName = (l: ResumeLang) => (l === 'zh' ? t('d.lang.zh') : t('d.lang.en'))
+
+  const createBase = (trackId: string, language: ResumeLang, sections: ResumeSections) => {
+    const track = library.tracks.find((x) => x.id === trackId)
+    const version = Math.max(0, ...library.resumes.filter((r) => r.kind === 'base' && r.trackId === trackId && r.language === language).map((r) => r.version)) + 1
+    const now = Date.now()
+    const resume: ResumeVersion = {
+      id: crypto.randomUUID(),
+      kind: 'base',
+      trackId,
+      language,
+      market: '',
+      name: `${t('rl.baseName', { track: track?.name ?? '', lang: language.toUpperCase() })} ${t('rl.version', { n: version })}`,
+      version,
+      applicationId: '',
+      opportunityId: '',
+      baseResumeId: '',
+      sections,
+      archived: false,
+      ignoredFactIds: [],
+      createdAt: now,
+      updatedAt: now,
+    }
+    setLibrary((l) => ({ ...l, resumes: [...l.resumes, resume] }))
+    setOpen(resume.id)
+  }
+
+  /** Structure from Career Facts. Fact text is used only where it is already in the résumé's language; other bullets start empty for you to write natively. */
+  const fromFacts = (trackId: string, language: ResumeLang) => {
+    let s = emptySections()
+    for (const f of facts) {
+      const isZh = /[一-鿿]/.test(f.text)
+      const sameLang = language === 'zh' ? isZh : !isZh
+      s = addUnitForFact(s, f, newUnit(sameLang ? f.text : '', 'draft', [f.id]))
+    }
+    createBase(trackId, language, s)
+  }
+
+  const resumes = library.resumes.filter((r) => showArchived || !r.archived)
+  const archivedCount = library.resumes.filter((r) => r.archived).length
+  const row = (r: ResumeVersion) => (
+    <div key={r.id} className="flex items-center gap-3 border-b border-black/[0.05] py-2.5 last:border-0">
+      <button type="button" onClick={() => setOpen(r.id)} className="min-w-0 flex-1 text-left">
+        <span className="block truncate text-[13.5px] text-ink">{r.name || t('rl.untitled')}</span>
+        <span className="flex items-center gap-2 text-[11.5px] text-ink-3">
+          {new Date(r.updatedAt).toLocaleDateString(uiLang === 'zh' ? 'zh-CN' : 'en-US')}
+          <ResumeStatusTag status={resumeStatus(r, facts)} />
+        </span>
+      </button>
+      {r.kind === 'base' && !r.archived && (
+        <button
+          type="button"
+          title={t('rl.newVersion')}
+          onClick={() => createBase(r.trackId, r.language, cloneSections(r.sections))}
+          className="text-[12px] font-medium text-ink-3 hover:text-ink"
+        >
+          {t('rl.newVersion')}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => setLibrary((l) => ({ ...l, resumes: l.resumes.map((x) => (x.id === r.id ? { ...x, archived: !x.archived } : x)) }))}
+        className="text-[12px] font-medium text-ink-3 hover:text-ink"
+      >
+        {r.archived ? t('rl.unarchive') : t('rl.archive')}
+      </button>
+    </div>
+  )
+
+  return (
+    <div className="flex flex-col gap-7">
+      <p className="max-w-2xl text-[14px] leading-relaxed text-ink-2">{t('rl.intro')}</p>
+
+      {library.tracks.map((track) => (
+        <section key={track.id} className="rounded-3xl bg-white p-4 shadow-[0_0_0_1px_rgba(0,0,0,0.04)] sm:p-5">
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <input
+                value={track.name}
+                onChange={(e) => setLibrary((l) => ({ ...l, tracks: l.tracks.map((x) => (x.id === track.id ? { ...x, name: e.target.value } : x)) }))}
+                className="w-full bg-transparent text-[17px] font-semibold tracking-[-0.01em] text-ink focus:outline-none"
+              />
+              <input
+                value={track.description}
+                onChange={(e) => setLibrary((l) => ({ ...l, tracks: l.tracks.map((x) => (x.id === track.id ? { ...x, description: e.target.value } : x)) }))}
+                placeholder={t('rl.trackDesc')}
+                className="w-full bg-transparent text-[12.5px] text-ink-3 focus:outline-none"
+              />
+            </div>
+            {!track.builtin && !library.resumes.some((r) => r.trackId === track.id) && (
+              <button type="button" onClick={() => setLibrary((l) => ({ ...l, tracks: l.tracks.filter((x) => x.id !== track.id) }))} className="text-[12px] text-ink-3 hover:text-[#d70015]">
+                {t('rl.removeTrack')}
+              </button>
+            )}
+          </div>
+          <div className="mt-4 grid gap-5 md:grid-cols-2">
+            {RESUME_LANGS.map((language) => {
+              const mine = resumes.filter((r) => r.trackId === track.id && r.language === language)
+              const base = mine.filter((r) => r.kind === 'base').sort((a, b) => b.version - a.version)
+              const tailored = mine.filter((r) => r.kind === 'tailored').sort((a, b) => b.updatedAt - a.updatedAt)
+              return (
+                <div key={language} className="min-w-0">
+                  <p className="text-[12px] font-semibold tracking-wide text-ink-2 uppercase">{langName(language)}</p>
+                  <p className="mt-2 text-[11.5px] font-medium text-ink-3">{t('rl.base')}</p>
+                  {base.length ? base.map(row) : <p className="py-2 text-[12.5px] text-ink-3">{t('rl.empty')}</p>}
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                    <button type="button" onClick={() => createBase(track.id, language, emptySections())} className="text-[12.5px] font-medium text-[#0071e3]">
+                      + {t('rl.newBlank')}
+                    </button>
+                    <button type="button" onClick={() => setImporting({ trackId: track.id, language })} className="text-[12.5px] font-medium text-[#0071e3]">
+                      {t('rl.import')}
+                    </button>
+                    {facts.length > 0 && (
+                      <button type="button" onClick={() => fromFacts(track.id, language)} className="text-[12.5px] font-medium text-[#0071e3]">
+                        {t('rl.fromFacts')}
+                      </button>
+                    )}
+                  </div>
+                  {tailored.length > 0 && (
+                    <>
+                      <p className="mt-4 text-[11.5px] font-medium text-ink-3">{t('rl.tailored')}</p>
+                      {tailored.map(row)}
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      ))}
+
+      <div className="flex flex-col gap-2 rounded-2xl border border-dashed border-black/[0.1] p-4 sm:flex-row sm:items-center">
+        <input value={newTrack.name} onChange={(e) => setNewTrack((x) => ({ ...x, name: e.target.value }))} placeholder={t('rl.trackName')} className="rounded-lg bg-black/[0.05] px-2.5 py-1.5 text-[13px] text-ink focus:bg-white focus:outline-none sm:w-48" />
+        <input value={newTrack.description} onChange={(e) => setNewTrack((x) => ({ ...x, description: e.target.value }))} placeholder={t('rl.trackDesc')} className="min-w-0 flex-1 rounded-lg bg-black/[0.05] px-2.5 py-1.5 text-[13px] text-ink focus:bg-white focus:outline-none" />
+        <Button
+          icon="plus"
+          disabled={!newTrack.name.trim()}
+          onClick={() => {
+            setLibrary((l) => ({ ...l, tracks: [...l.tracks, { id: crypto.randomUUID(), name: newTrack.name.trim(), description: newTrack.description.trim(), keywords: [], builtin: false }] }))
+            setNewTrack({ name: '', description: '' })
+          }}
+        >
+          {t('rl.addTrack')}
+        </Button>
+      </div>
+
+      {archivedCount > 0 && (
+        <button type="button" onClick={() => setShowArchived((v) => !v)} className="self-start text-[12.5px] text-ink-3 hover:text-ink">
+          <Icon name={showArchived ? 'chevronLeft' : 'chevronRight'} className="mr-1 inline size-3" />
+          {t('rl.archived', { n: archivedCount })}
+        </button>
+      )}
+
+      {open && <ResumeSheet resumeId={open} onClose={() => setOpen(null)} />}
+      {importing && (
+        <ImportSheet
+          onClose={() => setImporting(null)}
+          onParsed={(sections) => {
+            createBase(importing.trackId, importing.language, sections)
+            setImporting(null)
+          }}
+          facts={facts.map(factLine)}
+        />
+      )}
+    </div>
+  )
+}
+
+function ImportSheet({ onClose, onParsed, facts }: { onClose: () => void; onParsed: (s: ResumeSections) => void; facts: string[] }) {
+  const { t } = useI18n()
+  const { agent } = useCareer()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      onParsed(sectionsFromParsed(await agent.parseResume({ text, facts })))
+    } catch (e) {
+      setError(errorText(e, t))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet
+      onClose={onClose}
+      labelledBy="import-resume-title"
+      nav={[
+        <NavButton key="l" onClick={onClose}>
+          {t('modal.cancel')}
+        </NavButton>,
+        <h2 key="c" id="import-resume-title" className="text-[15px] font-semibold text-ink">
+          {t('rl.importTitle')}
+        </h2>,
+        <NavButton key="r" strong disabled={!text.trim() || busy} onClick={() => void submit()}>
+          {t('paste.import')}
+        </NavButton>,
+      ]}
+    >
+      <div className="flex flex-col gap-3 overflow-y-auto px-4 pt-5 pb-6 sm:px-5">
+        <p className="px-1 text-[13px] leading-relaxed text-ink-2">{t('rl.importHint')}</p>
+        <textarea autoFocus rows={16} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('rl.importPh')} className="block w-full resize-y rounded-2xl bg-white px-4 py-3 text-[13px] leading-relaxed text-ink shadow-[0_0_0_1px_rgba(0,0,0,0.03)] focus:outline-none" />
+        {error && <p className="px-1 text-[13px] text-[#a2524b]">{error}</p>}
+      </div>
+    </Sheet>
+  )
+}

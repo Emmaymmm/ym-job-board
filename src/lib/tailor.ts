@@ -1,0 +1,73 @@
+// Tailoring: always works on a tailored copy, never the base résumé, and never
+// rewrites confirmed or locked units.
+import type { Market } from './markets'
+import { allUnits, cloneSections, ENTRY_SECTIONS, findUnit, isProtected, mapUnit, reorderEntries, tailoredName, type ResumeSections, type ResumeVersion } from './resumes'
+import type { TailorRequest, TailorResult } from './schemas'
+
+const SECTION_NAME: Record<string, string> = { experience: 'Experience', projects: 'Projects', education: 'Education' }
+
+/** Request lines: "[unitId] (section · entry) text (facts: id, id)". */
+export function tailorInputs(s: ResumeSections): Pick<TailorRequest, 'editable' | 'protectedUnits' | 'entries'> {
+  const line = (id: string, where: string, text: string, facts: string[]) => `[${id}] (${where}) ${text}${facts.length ? ` (facts: ${facts.join(', ')})` : ''}`
+  const editable: string[] = []
+  const protectedUnits: string[] = []
+  const push = (u: ResumeSections['summary'], where: string) => {
+    if (!u.text.trim()) return
+    ;(isProtected(u) ? protectedUnits : editable).push(line(u.id, where, u.text, u.sourceFactIds))
+  }
+  push(s.summary, 'Summary')
+  for (const k of ENTRY_SECTIONS) for (const e of s[k]) for (const u of e.units) push(u, `${SECTION_NAME[k]} · ${e.heading}`)
+  for (const u of s.skills) push(u, 'Skills')
+  return {
+    editable,
+    protectedUnits,
+    entries: {
+      experience: s.experience.map((e) => `[${e.id}] ${[e.heading, e.subheading, e.dates].filter(Boolean).join(' — ')}`),
+      projects: s.projects.map((e) => `[${e.id}] ${[e.heading, e.subheading].filter(Boolean).join(' — ')}`),
+    },
+  }
+}
+
+/** Only rewrites of units that exist and aren't protected survive. */
+const validRewrites = (s: ResumeSections, r: TailorResult) =>
+  r.rewrites.filter((w) => {
+    const u = findUnit(s, w.unitId)
+    return u && !isProtected(u) && w.text.trim() && w.text.trim() !== u.text.trim()
+  })
+
+/** Quick Tailor: reorder, and write suggested wording into editable units as drafts. */
+export function applyQuick(s: ResumeSections, r: TailorResult): ResumeSections {
+  let out: ResumeSections = { ...s, experience: reorderEntries(s.experience, r.experienceOrder), projects: reorderEntries(s.projects, r.projectOrder) }
+  for (const w of validRewrites(s, r)) out = mapUnit(out, w.unitId, (u) => ({ ...u, text: w.text.trim(), state: 'draft', suggestion: null, updatedAt: Date.now() }))
+  return out
+}
+
+/** Guided Tailor: attach suggestions for review; nothing changes until accepted. */
+export function attachGuided(s: ResumeSections, r: TailorResult, engine: 'ai' | 'demo'): ResumeSections {
+  let out = s
+  for (const w of validRewrites(s, r))
+    out = mapUnit(out, w.unitId, (u) => ({ ...u, suggestion: { text: w.text.trim(), reason: w.reason, requirement: w.requirement, source: 'tailor', engine, createdAt: Date.now() } }))
+  return out
+}
+
+export const pendingTailor = (s: ResumeSections) => allUnits(s).filter((u) => u.suggestion?.source === 'tailor')
+
+export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; trackName: string; applicationId: string; opportunityId: string; market: Market; version: number }): ResumeVersion {
+  const now = Date.now()
+  return {
+    ...base,
+    id: crypto.randomUUID(),
+    kind: 'tailored',
+    market: opts.market,
+    name: tailoredName(opts.company, opts.trackName, base.language) + (opts.version > 1 ? ` (${opts.version})` : ''),
+    version: opts.version,
+    applicationId: opts.applicationId,
+    opportunityId: opts.opportunityId,
+    baseResumeId: base.id,
+    sections: cloneSections(base.sections),
+    archived: false,
+    ignoredFactIds: [],
+    createdAt: now,
+    updatedAt: now,
+  }
+}
