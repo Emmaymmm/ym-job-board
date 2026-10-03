@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "ai:usage": "node scripts/ai-usage.mjs",
     "ext:build": "node extension/build.mjs",
     "ext:typecheck": "tsc -p extension/tsconfig.json",
     "ext:lint": "oxlint extension/src extension/harness",

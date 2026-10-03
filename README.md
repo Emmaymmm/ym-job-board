@@ -29,6 +29,10 @@ npm run dev
 
 Your profile and the job details are sent to the Anthropic API when you run a search or analysis. Everything else stays in this browser's `localStorage`.
 
+### Usage and cost log
+
+Every `/api/ai/*` call appends one line to `data/ai-log.jsonl` (git-ignored): feature, success, duration, model, tokens and an estimated cost. `npm run ai:usage` (or `npm run ai:usage -- --days 30`) summarises it per feature and per day, so you can see what a real month of use costs before choosing a pricing model. With `AI_LOG_PAYLOADS=true` in `.env.local`, each line also keeps the request body and the result, which can later be replayed as test cases; this includes your personal content, so it stays off by default. Prices live in `server/usage.ts` and are estimates.
+
 ## Structure
 
 ```

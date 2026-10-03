@@ -98,6 +98,7 @@ import {
   type StorySuggestRequest,
   type StoryVersionRequest,
 } from '../src/lib/schemas'
+import { recordResponse, trackCall } from './usage'
 
 const MODEL = 'claude-opus-5-5'
 const MAX_TURNS = 8
@@ -142,6 +143,7 @@ async function runWithSubmit<T>(opts: {
       tools: [...opts.serverTools, submitTool],
       messages,
     })
+    recordResponse(response)
 
     if (response.stop_reason === 'refusal') {
       throw new HttpError(422, 'Claude declined this request. Try rephrasing your criteria or job description.', 'refusal')
@@ -321,17 +323,20 @@ const routes: Record<string, (body: unknown) => Promise<unknown>> = {
 }
 
 export function aiServer(env: Record<string, string>): Plugin {
-  if (env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_API_KEY) process.env.ANTHROPIC_API_KEY = env.ANTHROPIC_API_KEY
+  for (const key of ['ANTHROPIC_API_KEY', 'AI_LOG_PAYLOADS']) {
+    if (env[key] && !process.env[key]) process.env[key] = env[key]
+  }
 
   const middleware: Connect.NextHandleFunction = (req, res, next) => {
     // Lets the UI say honestly whether real AI is available, without exposing the key.
     if (req.method === 'GET' && req.url?.split('?')[0] === '/api/ai/status') {
       return send(res, 200, { configured: !!process.env.ANTHROPIC_API_KEY })
     }
-    const handler = req.method === 'POST' && req.url ? routes[req.url.split('?')[0]] : undefined
+    const route = req.url?.split('?')[0] ?? ''
+    const handler = req.method === 'POST' ? routes[route] : undefined
     if (!handler) return next()
     readJson(req)
-      .then(handler)
+      .then((body) => trackCall(route, body, () => handler(body)))
       .then((data) => send(res, 200, data))
       .catch((err) => {
         const e = toHttpError(err)

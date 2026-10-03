@@ -32,5 +32,8 @@ dist-ssr
 extension/dist
 extension/*.zip
 
+# Local AI usage log (may contain personal data)
+data/
+
 # Local tool settings
 .claude/
