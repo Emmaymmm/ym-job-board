@@ -1,5 +1,5 @@
 // Builds the unpacked extension into extension/dist:
-//   panel/index.html (React side panel), content.js, bridge.js (IIFE content scripts),
+//   panel/index.html (React side panel), offscreen/index.html (recorder), permission/index.html (one-time mic grant), content.js, bridge.js (IIFE content scripts),
 //   background.js (service worker), manifest.json and icons.
 import { cp, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -20,7 +20,7 @@ await build({
   root: resolve(root, 'src'),
   base: './',
   plugins: [react(), tailwindcss()],
-  build: { outDir: out, emptyOutDir: false, rollupOptions: { input: { panel: resolve(root, 'src/panel/index.html') } } },
+  build: { outDir: out, emptyOutDir: false, rollupOptions: { input: { panel: resolve(root, 'src/panel/index.html'), offscreen: resolve(root, 'src/offscreen/index.html'), permission: resolve(root, 'src/permission/index.html') } } },
 })
 
 // Content scripts must be single classic scripts; the worker too (kept classic for simplicity).

@@ -25,6 +25,8 @@ import { MarketSection } from './MarketSection'
 import { AiModeBadge } from './ui/AiModeBadge'
 import { useAssistant } from '../assistant/context'
 import { CalendarSection } from './CalendarSection'
+import { CompanionSettings } from './recording/CompanionSettings'
+import { mediaStore } from '../shared/media/mediaStore'
 import { MARKETS } from '../lib/markets'
 import { useMarket } from '../market/context'
 import { STAGE_META } from '../lib/stages'
@@ -147,9 +149,11 @@ export function DataSheet({ jobs, onImport, onClose, onOpenAssistant }: DataShee
     }
   }
 
-  const clearAll = () => {
+  const clearAll = async () => {
     if (!confirmClear) return setConfirmClear(true)
     ALL_KEYS.forEach((k) => localStorage.removeItem(k))
+    // Recordings live in IndexedDB, not localStorage.
+    await mediaStore.destroy().catch(() => {})
     location.reload()
   }
 
@@ -276,6 +280,7 @@ export function DataSheet({ jobs, onImport, onClose, onOpenAssistant }: DataShee
             <ActionRow icon="clipboard" label={t('aa.open')} detail={`${assistant.extension ? t('aa.installed', { v: assistant.extension.version }) : t('aa.notDetected')} · ${t(`aa.status.${assistant.status}` as MessageKey)}`} onClick={onOpenAssistant} />
           </Group>
         )}
+        <CompanionSettings />
         <MarketSection />
         <CalendarSection />
         <Group title={t('data.import')} footer={t('data.importFooter')}>
@@ -302,7 +307,7 @@ export function DataSheet({ jobs, onImport, onClose, onOpenAssistant }: DataShee
             danger
             label={confirmClear ? t('data.clearConfirm') : t('data.clear')}
             detail={t('data.clearDetail')}
-            onClick={clearAll}
+            onClick={() => void clearAll()}
           />
         </Group>
       </div>

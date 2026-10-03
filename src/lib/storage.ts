@@ -13,9 +13,9 @@ export const OPPORTUNITIES_KEY = 'ym-job-board:opportunities'
 export const STRATEGY_KEY = 'ym-job-board:search-strategy'
 export const FEEDBACK_KEY = 'ym-job-board:search-feedback'
 export const DISCOVER_PREFS_KEY = 'ym-job-board:discover-prefs'
-/** Bumped when stored shapes change; see migrations in the parse functions. v2 = Sprint 2 opportunities, v3 = Sprint 3 Career Brain + Application Studio, v4 = Sprint 4 goals + application dates, v5 = Sprint 5 interviews, Story Bank, Question Bank, practice, transcripts, v6 = Sprint 6A Application Profile + extension sync (all additive). */
+/** Bumped when stored shapes change; see migrations in the parse functions. v2 = Sprint 2 opportunities, v3 = Sprint 3 Career Brain + Application Studio, v4 = Sprint 4 goals + application dates, v5 = Sprint 5 interviews, Story Bank, Question Bank, practice, transcripts, v6 = Sprint 6A Application Profile + extension sync, v7 = Sprint 6B recording metadata (all additive). Recording media lives in IndexedDB, never here. */
 export const SCHEMA_VERSION_KEY = 'ym-job-board:schema-version'
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 export const FACTS_KEY = 'ym-job-board:career-facts'
 export const RESUMES_KEY = 'ym-job-board:resume-library'
 export const ANSWERS_KEY = 'ym-job-board:answer-library'
@@ -34,6 +34,9 @@ export const CORE_ANSWERS_KEY = 'ym-job-board:core-answers'
 export const APP_PROFILE_KEY = 'ym-job-board:application-profile'
 export const EXT_SYNC_KEY = 'ym-job-board:extension-sync'
 export const EXT_INBOX_KEY = 'ym-job-board:extension-inbox'
+/** Sprint 6B: recording metadata and Interview Companion settings. The audio itself is in IndexedDB (src/shared/media). */
+export const RECORDINGS_KEY = 'ym-job-board:interview-recordings'
+export const RECORDING_SETTINGS_KEY = 'ym-job-board:recording-settings'
 export const EVENTS_KEY = 'ym-job-board:events'
 export const CALENDAR_KEY = 'ym-job-board:calendar'
 export const CALENDAR_VIEW_KEY = 'ym-job-board:calendar-view'
@@ -69,6 +72,8 @@ export const ALL_KEYS = [
   APP_PROFILE_KEY,
   EXT_SYNC_KEY,
   EXT_INBOX_KEY,
+  RECORDINGS_KEY,
+  RECORDING_SETTINGS_KEY,
 ]
 
 /**
@@ -94,6 +99,9 @@ export const EXTENDED_BACKUP_KEYS = [
   CORE_ANSWERS_KEY,
   APP_PROFILE_KEY,
   EXT_INBOX_KEY,
+  // Recording metadata only — never the audio (see README → Backup).
+  RECORDINGS_KEY,
+  RECORDING_SETTINGS_KEY,
 ] as const
 
 export const str = (v: unknown) => (typeof v === 'string' ? v : '')

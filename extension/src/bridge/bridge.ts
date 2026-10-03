@@ -11,7 +11,13 @@ const validProfile = (p: unknown): p is AutofillProfile => {
   return !!r && r.schema === AUTOFILL_SCHEMA && typeof r.personal === 'object' && Array.isArray(r.applications) && Array.isArray(r.applicationAnswers) && typeof r.profileVersion === 'string'
 }
 
-export function startBridge(win: Window, store: ExtStore, version: string) {
+/** How the bridge reaches the extension's stored recordings (runtime port in the extension, stub in the harness). */
+export interface MediaSource {
+  fetch: (recordingId: string) => Promise<Blob>
+  delivered: (recordingIds: string[]) => void
+}
+
+export function startBridge(win: Window, store: ExtStore, version: string, media?: MediaSource) {
   const post = (m: WithoutSource<ExtMessage>) => win.postMessage({ ...m, source: EXT_SOURCE }, win.location.origin)
   let delivering = 0
 
@@ -39,7 +45,18 @@ export function startBridge(win: Window, store: ExtStore, version: string) {
       if (!validProfile(m.profile)) return
       const at = Date.now()
       void store.update((s) => ({ ...s, profile: m.profile, syncedAt: at })).then(() => post({ type: 'synced', profileVersion: m.profile.profileVersion, at }))
+    } else if (m.type === 'media-request') {
+      // The app asks for a recording it was told about in an attach_recording action.
+      if (!media || typeof m.recordingId !== 'string') return
+      void media
+        .fetch(m.recordingId)
+        .then((blob) => post({ type: 'media', recordingId: m.recordingId, blob }))
+        .catch((e) => post({ type: 'media-error', recordingId: m.recordingId, error: e instanceof Error ? e.message : 'media_missing' }))
     } else if (m.type === 'ack') {
+      void store.get().then((s) => {
+        const ids = s.pendingActions.flatMap((a) => (a.kind === 'attach_recording' && m.actionIds.includes(a.id) ? [a.recording.id] : []))
+        if (ids.length) media?.delivered(ids)
+      })
       void store.update((s) => {
         const acked = new Set(m.actionIds)
         const links = { ...s.links }

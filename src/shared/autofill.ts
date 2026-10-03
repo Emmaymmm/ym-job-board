@@ -3,7 +3,7 @@
 // Autofill Profile and hands it over explicitly ("Sync to Extension").
 
 export const AUTOFILL_SCHEMA = 1
-export const EXTENSION_VERSION = '0.1.0'
+export const EXTENSION_VERSION = '0.2.0'
 
 /** window.postMessage tags on the app's own origin (bridge content script ↔ app). */
 export const APP_SOURCE = 'ym-career-workspace'
@@ -99,6 +99,25 @@ export interface AutofillStory {
   tags: string[]
 }
 
+/**
+ * Sprint 6B: just enough for the Interview Companion to show and match an interview.
+ * Never transcripts, reviews, notes or Career Brain content.
+ */
+export interface AutofillInterview {
+  id: string
+  applicationId: string
+  company: string
+  role: string
+  round: string
+  /** Local "YYYY-MM-DD" / "HH:MM", '' when unknown. */
+  date: string
+  time: string
+  meetingUrl: string
+  status: string
+  hasTranscript: boolean
+  recordings: number
+}
+
 export interface AutofillProfile {
   schema: number
   generatedAt: number
@@ -114,6 +133,8 @@ export interface AutofillProfile {
   applications: AutofillApplication[]
   facts: AutofillFact[]
   stories: AutofillStory[]
+  /** Sprint 6B (optional for older extensions/profiles). */
+  interviews?: AutofillInterview[]
 }
 
 export type ProfileContent = Omit<AutofillProfile, 'generatedAt' | 'profileVersion'>
@@ -141,13 +162,37 @@ export type PendingAction =
   /** A reusable factual value the user corrected on a form — confirmed again in the app before it changes anything. */
   | { id: string; at: number; kind: 'profile_update'; field: string; label: string; from: string; to: string }
   | { id: string; at: number; kind: 'answer_update'; key: string; market: Market | 'any'; label: string; from: string; to: string }
+  /** Interview Companion quick-create; the id is chosen by the extension so a recording can reference it. */
+  | { id: string; at: number; kind: 'create_interview'; draft: { id: string; applicationId: string; company: string; role: string; round: string; date: string; meetingUrl: string } }
+  /** A finished recording waiting in the extension. The app asks for the media, stores it, then acknowledges. */
+  | { id: string; at: number; kind: 'attach_recording'; recording: RecordingTransfer }
+
+/** Recording metadata handed from the extension to the app (the media follows separately). */
+export interface RecordingTransfer {
+  id: string
+  interviewId: string
+  purpose: 'real_interview' | 'practice'
+  sourceType: 'microphone'
+  mimeType: string
+  fileSize: number
+  durationSeconds: number
+  startedAt: number
+  stoppedAt: number
+  languageHint: 'auto' | 'en' | 'zh' | 'mixed'
+  notes: string
+}
 
 export type AppMessage =
   | { source: typeof APP_SOURCE; type: 'hello' }
   | { source: typeof APP_SOURCE; type: 'sync'; profile: AutofillProfile }
   | { source: typeof APP_SOURCE; type: 'ack'; actionIds: string[]; created?: Array<{ actionId: string; applicationId: string }> }
+  /** Ask the extension for a recording's media (after an attach_recording action). */
+  | { source: typeof APP_SOURCE; type: 'media-request'; recordingId: string }
 
 export type ExtMessage =
   | { source: typeof EXT_SOURCE; type: 'present'; version: string; syncedVersion: string; syncedAt: number }
   | { source: typeof EXT_SOURCE; type: 'synced'; profileVersion: string; at: number }
   | { source: typeof EXT_SOURCE; type: 'actions'; actions: PendingAction[] }
+  /** The media itself, as a Blob (structured clone on the app's own window). */
+  | { source: typeof EXT_SOURCE; type: 'media'; recordingId: string; blob: Blob }
+  | { source: typeof EXT_SOURCE; type: 'media-error'; recordingId: string; error: string }

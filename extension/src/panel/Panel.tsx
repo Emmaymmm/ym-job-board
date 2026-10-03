@@ -313,11 +313,11 @@ function Shell({ t, aiMode, snap, onSettings, children }: { t: PanelT; aiMode: A
   )
 }
 
-function Card({ children, className }: { children: ReactNode; className?: string }) {
+export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('rounded-2xl bg-white p-3 shadow-[0_0_0_1px_rgba(0,0,0,0.05)]', className)}>{children}</div>
 }
 
-function Btn({ children, onClick, primary, disabled, className }: { children: ReactNode; onClick: () => void; primary?: boolean; disabled?: boolean; className?: string }) {
+export function Btn({ children, onClick, primary, disabled, className }: { children: ReactNode; onClick: () => void; primary?: boolean; disabled?: boolean; className?: string }) {
   return (
     <button type="button" disabled={disabled} onClick={onClick} className={cn('inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium disabled:opacity-40', primary ? 'bg-ink text-white' : 'bg-white text-ink shadow-[0_0_0_1px_rgba(0,0,0,0.1)]', className)}>
       {children}
@@ -325,7 +325,7 @@ function Btn({ children, onClick, primary, disabled, className }: { children: Re
   )
 }
 
-function Link({ children, onClick, className }: { children: ReactNode; onClick: () => void; className?: string }) {
+export function Link({ children, onClick, className }: { children: ReactNode; onClick: () => void; className?: string }) {
   return (
     <button type="button" onClick={onClick} className={cn('text-[12px] font-medium text-[#0071e3] hover:underline', className)}>
       {children}
@@ -333,7 +333,7 @@ function Link({ children, onClick, className }: { children: ReactNode; onClick: 
   )
 }
 
-function Seg({ value, options, onChange }: { value: string; options: Array<[string, string]>; onChange: (v: string) => void }) {
+export function Seg({ value, options, onChange }: { value: string; options: Array<[string, string]>; onChange: (v: string) => void }) {
   return (
     <span className="inline-flex rounded-lg bg-black/[0.055] p-0.5">
       {options.map(([v, label]) => (

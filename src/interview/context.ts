@@ -51,7 +51,8 @@ export interface InterviewContextValue {
   openCreate: (target: CreateTarget) => void
   closeCreate: () => void
   /** Creates the interview (and links or creates its calendar event). Call from a click. */
-  createInterview: (draft: InterviewDraft, addToCalendar: boolean, linkEventId?: string) => Promise<string>
+  /** `presetId`: an id chosen elsewhere (the extension's quick-create), so a recording can reference it. */
+  createInterview: (draft: InterviewDraft, addToCalendar: boolean, linkEventId?: string, presetId?: string) => Promise<string>
   updateInterview: (id: string, patch: Partial<Interview>) => void
   /** Moves the linked event in place (never a duplicate), or creates/removes it. */
   setSchedule: (id: string, s: Schedule, inCalendar: boolean) => Promise<void>
@@ -66,9 +67,6 @@ export interface InterviewContextValue {
   addAttempt: (a: Omit<PracticeAttempt, 'id' | 'createdAt' | 'sessionId'>) => PracticeAttempt
   updateAttempt: (id: string, patch: Partial<PracticeAttempt>) => void
 
-  /** Session-only playback URL for a recording; never persisted. */
-  recordingUrl: (interviewId: string) => string
-  setRecording: (interviewId: string, file: File | null) => void
   deleteTranscript: (transcriptId: string, opts: { review: boolean; questions: boolean }) => void
 }
 

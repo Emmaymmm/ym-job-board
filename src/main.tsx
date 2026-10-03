@@ -6,6 +6,7 @@ import { MarketProvider } from './market/MarketProvider.tsx'
 import { CalendarProvider } from './calendar/CalendarProvider.tsx'
 import { CareerProvider } from './career/CareerProvider.tsx'
 import { InterviewProvider } from './interview/InterviewProvider.tsx'
+import { RecordingProvider } from './recording/RecordingProvider.tsx'
 import './index.css'
 
 createRoot(document.getElementById('root')!).render(
@@ -15,7 +16,9 @@ createRoot(document.getElementById('root')!).render(
         <CalendarProvider>
           <CareerProvider>
             <InterviewProvider>
-              <App />
+              <RecordingProvider>
+                <App />
+              </RecordingProvider>
             </InterviewProvider>
           </CareerProvider>
         </CalendarProvider>

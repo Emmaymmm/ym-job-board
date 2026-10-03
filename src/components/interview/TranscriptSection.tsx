@@ -7,8 +7,9 @@ import { detectLang, fmtDuration } from '../../lib/answerSignals'
 import { cn } from '../../lib/format'
 import { familyOf } from '../../lib/questions'
 import type { QuestionCategoryId } from '../../lib/schemas'
-import { AUDIO_TYPES, readTranscriptFile, TEXT_TYPES, transcriptionProvider } from '../../lib/transcription'
+import { readTranscriptFile, TEXT_TYPES } from '../../lib/transcription'
 import { cleanedText, looksLikeQuestion, parseTranscriptReport, type InterviewTranscript, type Speaker, type TranscriptSegment } from '../../lib/transcripts'
+import { RecordingCard } from '../recording/RecordingCard'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { Switch } from '../ui/Switch'
@@ -28,16 +29,18 @@ export function TranscriptSection({ ctx }: { ctx: WorkspaceCtx }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
-  const audioRef = useRef<HTMLInputElement>(null)
-  const recUrl = api.recordingUrl(iv.id)
-  const provider = transcriptionProvider()
+  const scrollTo = (id: string) => {
+    const el = document.getElementById(id)
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (el instanceof HTMLTextAreaElement) el.focus({ preventScroll: true })
+  }
 
   const create = (rawText: string, sourceType: InterviewTranscript['sourceType'], fileName = '') => {
     const { segments, skipped } = parseTranscriptReport(rawText)
     setNotice(skipped ? t('tr.skipped', { n: skipped }) : '')
     const l = detectLang(rawText)
     const now = Date.now()
-    const transcript: InterviewTranscript = { id: crypto.randomUUID(), interviewId: iv.id, sourceType, fileName, rawText, language: iv.language === 'mixed' ? 'mixed' : l, segments, createdAt: now, updatedAt: now }
+    const transcript: InterviewTranscript = { id: crypto.randomUUID(), interviewId: iv.id, sourceType, fileName, rawText, recordingId: '', captureSource: '', provider: '', providerSegments: [], language: iv.language === 'mixed' ? 'mixed' : l, segments, createdAt: now, updatedAt: now }
     api.setTranscripts((prev) => [...prev, transcript])
     // Having a transcript means the interview happened.
     ctx.update({ transcriptId: transcript.id, status: iv.status === 'reviewed' ? 'reviewed' : 'completed', completedAt: iv.completedAt || now })
@@ -63,7 +66,7 @@ export function TranscriptSection({ ctx }: { ctx: WorkspaceCtx }) {
 
       {!tr && (
         <Card title={t('tr.add')}>
-          <AutoText value={paste} onChange={setPaste} placeholder={t('tr.pastePh')} minRows={8} />
+          <AutoText id="tr-paste" value={paste} onChange={setPaste} placeholder={t('tr.pastePh')} minRows={8} />
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button variant="primary" disabled={!paste.trim()} onClick={() => create(paste, 'paste')}>
               {t('tr.import')}
@@ -88,47 +91,7 @@ export function TranscriptSection({ ctx }: { ctx: WorkspaceCtx }) {
         </Card>
       )}
 
-      <Card title={t('tr.recording')} footer={provider ? t('tr.providerHint', { dest: provider.destination }) : t('tr.noProvider')}>
-        {iv.recording ? (
-          <div className="flex flex-col gap-2">
-            <p className="text-[13.5px] break-words text-ink">
-              {iv.recording.name} <span className="text-ink-3">· {(iv.recording.size / 1048576).toFixed(1)} MB</span>
-            </p>
-            {recUrl ? (
-              iv.recording.type.startsWith('video') ? (
-                <video src={recUrl} controls className="w-full max-w-md rounded-xl" />
-              ) : (
-                <audio src={recUrl} controls className="w-full max-w-md" />
-              )
-            ) : (
-              <p className="text-[12px] text-ink-3">{t('tr.recordingGone')}</p>
-            )}
-            <div className="flex flex-wrap gap-4">
-              <Button className="h-8 px-3" disabled title={t('tr.noProvider')}>
-                {t('tr.transcribe')}
-              </Button>
-              <LinkButton onClick={() => api.setRecording(iv.id, null)}>{t('tr.removeRecording')}</LinkButton>
-            </div>
-          </div>
-        ) : (
-          <>
-            <input
-              ref={audioRef}
-              type="file"
-              accept={AUDIO_TYPES}
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) api.setRecording(iv.id, f)
-                e.target.value = ''
-              }}
-            />
-            <Button icon="upload" onClick={() => audioRef.current?.click()}>
-              {t('tr.attachRecording')}
-            </Button>
-          </>
-        )}
-      </Card>
+      <RecordingCard ctx={ctx} onPasteTranscript={() => scrollTo(tr ? 'tr-editor' : 'tr-paste')} onUploadTranscript={() => (tr ? scrollTo('tr-editor') : fileRef.current?.click())} onOpenTranscript={() => scrollTo('tr-editor')} />
 
       {notice && tr && <p className="text-[12.5px] text-ink-2">{notice}</p>}
       {tr && <Editor key={tr.id} tr={tr} ctx={ctx} />}
@@ -200,11 +163,18 @@ function Editor({ tr, ctx }: { tr: InterviewTranscript; ctx: WorkspaceCtx }) {
 
   return (
     <>
+      {tr.captureSource === 'microphone' && (
+        <p className="rounded-2xl bg-[#fff8e6] px-4 py-3 text-[12.5px] leading-relaxed text-ink-2">
+          <span className="font-medium text-ink">{t('rec.captureMic')}</span> — {t('rec.micTranscriptHint')}
+        </p>
+      )}
       <Card
-        title={t('tr.transcript')}
+        className="scroll-mt-4"
+        title={<span id="tr-editor">{t('tr.transcript')}</span>}
         action={
           <span className="text-[12px] text-ink-3">
             {tr.fileName || t(`tr.src.${tr.sourceType}` as MessageKey)} · {t('tr.segmentsN', { n: tr.segments.length })}
+            {tr.provider && ` · ${t('rec.byProvider', { provider: tr.provider })}`}
           </span>
         }
         footer={t('tr.correctHint')}

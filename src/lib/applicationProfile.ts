@@ -7,6 +7,8 @@ import type { CareerFact } from './careerFacts'
 import type { Opportunity } from './opportunities'
 import { allUnits, type ResumeLibrary, type ResumeVersion } from './resumes'
 import type { Story } from './stories'
+import type { Interview } from './interviews'
+import type { InterviewRecording } from '../shared/media/recording'
 import {
   AUTOFILL_SCHEMA,
   profileHash,
@@ -134,9 +136,17 @@ export interface AutofillSources {
   opportunities: Opportunity[]
   stories: Story[]
   lang: Lang
+  /** Sprint 6B: for the Interview Companion (ids, company, role, round, time, meeting link, recording status). */
+  interviews?: Interview[]
+  recordings?: InterviewRecording[]
 }
 
 const NOT_SUBMITTED = new Set(['wishlist', 'preparing'])
+/** Two weeks back: a recording is usually attached the same day, but not always. */
+const recentCutoff = () => {
+  const d = new Date(Date.now() - 14 * 86_400_000)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 /**
  * Only what application assistance needs. Excluded on purpose: profile notes,
@@ -178,6 +188,11 @@ export function buildProfileContent(x: AutofillSources): ProfileContent {
     // Confirmed facts only (proposals live elsewhere and are never synced).
     facts: x.facts.slice(-120).map((f) => ({ id: f.id, category: f.category, subject: f.subject, text: f.text })),
     stories: x.stories.slice(0, 20).map((s) => ({ id: s.id, title: s.title, summary: s.summary, tags: s.tags })),
+    // Upcoming and recent interviews only, and only what the companion shows or matches by meeting link.
+    interviews: (x.interviews ?? [])
+      .filter((i) => i.status !== 'cancelled' && (!i.date || i.date >= recentCutoff()))
+      .slice(-40)
+      .map((i) => ({ id: i.id, applicationId: i.applicationId, company: i.company, role: i.role, round: i.round, date: i.date, time: i.time, meetingUrl: i.meetingUrl, status: i.status, hasTranscript: !!i.transcriptId, recordings: (x.recordings ?? []).filter((r) => r.interviewId === i.id && r.purpose === 'real_interview').length })),
   }
 }
 

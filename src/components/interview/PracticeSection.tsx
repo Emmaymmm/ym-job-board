@@ -10,6 +10,7 @@ import { CORE_FAMILY, CORE_KEYS, type CoreKey } from '../../lib/interviewPlayboo
 import { attemptsFor, completedSessions, type PracticeAttempt } from '../../lib/practice'
 import type { InterviewQuestion } from '../../lib/questions'
 import { storyLine } from '../../lib/stories'
+import { PracticeRecorder } from '../recording/PracticeRecorder'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { AutoText, Card, Checks, Chip, Empty, EngineNote, ErrorText, LinkButton } from './ui'
@@ -114,6 +115,8 @@ function Practice({ q, ctx }: { q: InterviewQuestion; ctx: WorkspaceCtx }) {
   const [answer, setAnswer] = useState('')
   const [startedAt, setStartedAt] = useState(0)
   const [elapsed, setElapsed] = useState(0)
+  /** A voice answer: its recorded length is the timed duration; text came from transcription or typing. */
+  const [recorded, setRecorded] = useState<{ seconds: number; transcribed: boolean } | null>(null)
   const [busy, setBusy] = useState<'' | 'review' | 'optimize' | 'adapt'>('')
   const [error, setError] = useState('')
   const [showId, setShowId] = useState(attempts.at(-1)?.id ?? '')
@@ -134,13 +137,15 @@ function Practice({ q, ctx }: { q: InterviewQuestion; ctx: WorkspaceCtx }) {
   const jobCtx = { title: iv.role, company: iv.company, jd: jd.slice(0, 6000) }
 
   const review = async () => {
-    const duration = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : estimateSeconds(answer)
-    const timed = !!startedAt
+    const duration = recorded ? recorded.seconds : startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : estimateSeconds(answer)
+    const timed = !!recorded || !!startedAt
+    const sourceType = recorded?.transcribed ? 'transcript' : 'text'
     setStartedAt(0)
+    setRecorded(null)
     setBusy('review')
     setError('')
     // The attempt is saved first, so it survives a failed review.
-    const a = api.addAttempt({ questionId: q.id, interviewId: iv.id, answerText: answer.trim(), durationSeconds: duration, durationEstimated: !timed, sourceType: 'text', feedback: null })
+    const a = api.addAttempt({ questionId: q.id, interviewId: iv.id, answerText: answer.trim(), durationSeconds: duration, durationEstimated: !timed, sourceType, feedback: null })
     setShowId(a.id)
     setAnswer('')
     if (iv.status === 'scheduled') ctx.update({ status: 'preparing' })
@@ -239,12 +244,21 @@ function Practice({ q, ctx }: { q: InterviewQuestion; ctx: WorkspaceCtx }) {
             </LinkButton>
           )}
         </div>
+        <PracticeRecorder
+          interviewId={iv.id}
+          questionId={q.id}
+          onAnswer={(x) => {
+            setStartedAt(0)
+            setRecorded({ seconds: x.seconds, transcribed: x.text != null })
+            if (x.text != null) setAnswer(x.text)
+          }}
+        />
         <AutoText value={answer} onChange={setAnswer} placeholder={t('pr.answerPh')} minRows={5} className="mt-2" />
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button variant="primary" loading={busy === 'review'} disabled={!answer.trim() || !!busy} onClick={() => void review()}>
             {t('pr.saveReview')}
           </Button>
-          <span className="text-[12px] text-ink-3">{startedAt ? t('pr.timed') : answer.trim() ? t('pr.estimated', { d: fmtDuration(estimateSeconds(answer)) }) : t('pr.textOnly')}</span>
+          <span className="text-[12px] text-ink-3">{recorded ? t('rec.practiceTimed', { d: fmtDuration(recorded.seconds) }) : startedAt ? t('pr.timed') : answer.trim() ? t('pr.estimated', { d: fmtDuration(estimateSeconds(answer)) }) : t('pr.textOnly')}</span>
         </div>
         <ErrorText>{error}</ErrorText>
       </div>

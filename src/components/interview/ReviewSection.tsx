@@ -43,6 +43,9 @@ export function ReviewSection({ ctx }: { ctx: WorkspaceCtx }) {
       const exchanges = buildExchanges(tr.segments).filter((e) => e.answer.trim())
       const signals = exchanges.map((e) => analyzeAnswer({ question: e.question, answer: e.answer, durationSeconds: e.durationSeconds, keywords, pieces: e.pieces }))
       const observations: string[] = []
+      // A microphone-only capture may hold just the candidate's side: say so rather than let silence read as content.
+      if (tr.captureSource === 'microphone')
+        observations.push(replyLang === 'zh' ? '录音来源：仅麦克风。转写可能只包含候选人一方，面试官的问题可能缺失或不完整。' : 'Capture source: microphone only. The transcript may contain only the candidate; interviewer questions may be missing or incomplete.')
       exchanges.forEach((e, i) => {
         let follow = 0
         for (let j = i + 1; j < exchanges.length && exchanges[j].followUp; j++) follow++

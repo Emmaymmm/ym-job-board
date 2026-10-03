@@ -39,9 +39,6 @@ export function InterviewProvider({ children }: { children: ReactNode }) {
   const [playbook, setPlaybook] = usePersistentState(INTERVIEW_PLAYBOOK_KEY, parseInterviewPlaybook)
   const [coreAnswers, setCoreAnswers] = usePersistentState(CORE_ANSWERS_KEY, parseCoreAnswers)
   const [createTarget, setCreateTarget] = useState<CreateTarget | null>(null)
-  // Recordings stay in memory for this session only (object URLs), never in storage.
-  const recordings = useRef(new Map<string, string>())
-  const [, bump] = useState(0)
 
   const updateInterview = useCallback<InterviewContextValue['updateInterview']>(
     (id, patch) => setInterviews((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch, updatedAt: Date.now() } : i))),
@@ -85,11 +82,11 @@ export function InterviewProvider({ children }: { children: ReactNode }) {
   )
 
   const createInterview = useCallback<InterviewContextValue['createInterview']>(
-    async (draft, addToCalendar, linkEventId) => {
+    async (draft, addToCalendar, linkEventId, presetId) => {
       const now = Date.now()
       const iv: Interview = {
         ...draft,
-        id: crypto.randomUUID(),
+        id: presetId || crypto.randomUUID(),
         gamePlan: null,
         storyIds: [],
         storyNotes: {},
@@ -151,9 +148,7 @@ export function InterviewProvider({ children }: { children: ReactNode }) {
       // Its transcript and review go with it; Question Bank items, stories, practice and learnings stay.
       setTranscripts((prev) => prev.filter((t) => t.interviewId !== id))
       setReviews((prev) => prev.filter((r) => r.interviewId !== id))
-      const url = recordings.current.get(id)
-      if (url) URL.revokeObjectURL(url)
-      recordings.current.delete(id)
+      // Its recordings (media in IndexedDB) are removed by the RecordingProvider's cleanup.
       const e = iv.calendarEventId ? events.find((x) => x.id === iv.calendarEventId) : undefined
       if (e && removeEvent) await deleteEvent(e.id)
       else if (e) {
@@ -213,19 +208,6 @@ export function InterviewProvider({ children }: { children: ReactNode }) {
 
   const updateAttempt = useCallback((id: string, patch: Partial<PracticeAttempt>) => setPractice((p) => ({ ...p, attempts: p.attempts.map((a) => (a.id === id ? { ...a, ...patch } : a)) })), [setPractice])
 
-  const recordingUrl = useCallback((interviewId: string) => recordings.current.get(interviewId) ?? '', [])
-  const setRecording = useCallback(
-    (interviewId: string, file: File | null) => {
-      const old = recordings.current.get(interviewId)
-      if (old) URL.revokeObjectURL(old)
-      recordings.current.delete(interviewId)
-      if (file) recordings.current.set(interviewId, URL.createObjectURL(file))
-      updateInterview(interviewId, { recording: file ? { name: file.name, type: file.type, size: file.size, addedAt: Date.now() } : null })
-      bump((n) => n + 1)
-    },
-    [updateInterview],
-  )
-
   const deleteTranscript = useCallback<InterviewContextValue['deleteTranscript']>(
     (transcriptId, opts) => {
       const tr = transcripts.find((t) => t.id === transcriptId)
@@ -284,8 +266,6 @@ export function InterviewProvider({ children }: { children: ReactNode }) {
       finishSession,
       addAttempt,
       updateAttempt,
-      recordingUrl,
-      setRecording,
       deleteTranscript,
     }),
     [
@@ -318,8 +298,6 @@ export function InterviewProvider({ children }: { children: ReactNode }) {
       finishSession,
       addAttempt,
       updateAttempt,
-      recordingUrl,
-      setRecording,
       deleteTranscript,
     ],
   )
