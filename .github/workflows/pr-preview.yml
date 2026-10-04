@@ -1,0 +1,36 @@
+name: PR preview
+
+# Builds every pull request and publishes it to GitHub Pages under
+# /pr-preview/pr-<number>/, then comments the link on the PR.
+# The static build runs in demo mode (no local AI server, no API key).
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: preview-${{ github.ref }}
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        if: github.event.action != 'closed'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build
+        if: github.event.action != 'closed'
+        run: |
+          npm ci
+          npx vite build --base=./
+
+      - uses: rossjrw/pr-preview-action@v1
+        with:
+          source-dir: ./dist/

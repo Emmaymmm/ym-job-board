@@ -23,6 +23,10 @@ npm run dev
 
 **Copy prompt** (on Discover and AI Fit) copies a self-contained prompt. Give it to Claude Code or any agent that can browse, then use **Paste results** on Discover to import its JSON reply.
 
+## PR previews
+
+Every pull request is built by `.github/workflows/pr-preview.yml` and published to GitHub Pages at `https://emmaymmm.github.io/ym-job-board/pr-preview/pr-<number>/`; a bot comment on the PR links to it and the preview is removed when the PR closes. Previews are static builds, so AI features run in demo mode and data lives in the viewer's own browser. Pages must be set to deploy from the `gh-pages` branch (Settings → Pages).
+
 ## How AI calls work
 
 `server/ai.ts` is a Vite plugin that adds `POST /api/ai/search` and `POST /api/ai/analyze` to the dev/preview server, so your API key stays in the local Node process and never reaches the browser. It uses `claude-opus-5-5` with web search (Discover) or web fetch (JD links), and returns results through a strict "submit" tool validated with zod. Refusal fallbacks (`fallbacks: "default"`) are enabled.
