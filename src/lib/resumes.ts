@@ -53,7 +53,12 @@ export interface ResumeEntry {
 
 export interface ResumeSections {
   name: string
+  /** One line per row of contact details. */
   contact: string
+  /** Optional head-shot as a JPEG data URL. Printed by the Classic template only. */
+  photo: string
+  /** Printed section headings the user renamed (e.g. 实习经历); missing keys use the defaults. */
+  titles: Partial<Record<SectionKey, string>>
   summary: ResumeUnit
   experience: ResumeEntry[]
   projects: ResumeEntry[]
@@ -63,6 +68,34 @@ export interface ResumeSections {
 
 export type EntrySection = 'experience' | 'projects' | 'education'
 export const ENTRY_SECTIONS: readonly EntrySection[] = ['experience', 'projects', 'education']
+export type SectionKey = 'summary' | EntrySection | 'skills'
+export const SECTION_KEYS: readonly SectionKey[] = ['summary', 'experience', 'projects', 'education', 'skills']
+
+/**
+ * classic — single column, centered name, rules under headings, "➤" bullets, optional photo
+ *           (the common Chinese campus-recruitment layout)
+ * modern  — the original clean sans-serif layout
+ */
+export type ResumeTemplate = 'classic' | 'modern'
+export const RESUME_TEMPLATES: readonly ResumeTemplate[] = ['classic', 'modern']
+
+/** The order sections are printed (and edited) in. Classic puts education first. */
+export const sectionOrder = (template: ResumeTemplate): readonly SectionKey[] =>
+  template === 'classic' ? ['summary', 'education', 'experience', 'projects', 'skills'] : SECTION_KEYS
+
+export const DEFAULT_TITLES: Record<ResumeLang, Record<SectionKey, string>> = {
+  en: { summary: 'Summary', experience: 'Experience', projects: 'Projects', education: 'Education', skills: 'Skills' },
+  zh: { summary: '个人总结', experience: '工作经历', projects: '项目经历', education: '教育背景', skills: '专业技能' },
+}
+
+export const sectionTitle = (s: ResumeSections, lang: ResumeLang, key: SectionKey) => s.titles[key]?.trim() || DEFAULT_TITLES[lang][key]
+
+/** Contact rows, blank lines dropped. */
+export const contactLines = (s: ResumeSections) =>
+  s.contact
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
 
 export interface ResumeTrack {
   id: string
@@ -86,6 +119,7 @@ export interface ResumeVersion {
   opportunityId: string
   baseResumeId: string
   sections: ResumeSections
+  template: ResumeTemplate
   archived: boolean
   /** Facts the user chose not to include in this résumé ("Ignore for This Resume"). */
   ignoredFactIds: string[]
@@ -126,7 +160,16 @@ export function newEntry(heading = '', subheading = '', dates = '', units: Resum
   return { id: crypto.randomUUID(), heading, subheading, dates, units }
 }
 
-export const emptySections = (): ResumeSections => ({ name: '', contact: '', summary: newUnit(), experience: [], projects: [], education: [], skills: [] })
+export const emptySections = (): ResumeSections => ({ name: '', contact: '', photo: '', titles: {}, summary: newUnit(), experience: [], projects: [], education: [], skills: [] })
+
+const isPhoto = (v: unknown): v is string => typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(v)
+
+function parseTitles(raw: unknown): ResumeSections['titles'] {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const out: ResumeSections['titles'] = {}
+  for (const k of SECTION_KEYS) if (typeof r[k] === 'string' && r[k].trim()) out[k] = r[k]
+  return out
+}
 
 function parseUnit(raw: unknown): ResumeUnit {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -170,6 +213,8 @@ export function parseSections(raw: unknown): ResumeSections {
   return {
     name: str(r.name),
     contact: str(r.contact),
+    photo: isPhoto(r.photo) ? r.photo : '',
+    titles: parseTitles(r.titles),
     summary: parseUnit(r.summary),
     experience: list(r.experience),
     projects: list(r.projects),
@@ -205,6 +250,7 @@ export function parseResumeLibrary(raw: unknown): ResumeLibrary {
                 opportunityId: str(v.opportunityId),
                 baseResumeId: str(v.baseResumeId),
                 sections: parseSections(v.sections),
+                template: v.template === 'modern' ? 'modern' : 'classic',
                 archived: v.archived === true,
                 ignoredFactIds: Array.isArray(v.ignoredFactIds) ? v.ignoredFactIds.filter((x: unknown): x is string => typeof x === 'string') : [],
                 createdAt: Number(v.createdAt) || Date.now(),
@@ -334,12 +380,57 @@ export function reorderEntries(entries: ResumeEntry[], ids: string[]): ResumeEnt
   return [...entries].sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9))
 }
 
+// --- Résumé files (.json) ------------------------------------------------
+// A portable copy of one résumé: what you see in the editor, nothing else.
+
+export const RESUME_FILE_FORMAT = 'ym-resume'
+
+export interface ResumeFile {
+  format: typeof RESUME_FILE_FORMAT
+  version: 1
+  language: ResumeLang
+  name: string
+  template: ResumeTemplate
+  sections: ResumeSections
+}
+
+export const resumeToFile = (r: ResumeVersion): ResumeFile => ({ format: RESUME_FILE_FORMAT, version: 1, language: r.language, name: r.name, template: r.template, sections: r.sections })
+
+/**
+ * Reads a résumé file. Imported wording is the user's own, so units without a
+ * state start confirmed. Returns null when the file isn't a résumé file.
+ */
+export function parseResumeFile(raw: unknown): Omit<ResumeFile, 'format' | 'version'> | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  if (r.format !== RESUME_FILE_FORMAT || !r.sections || typeof r.sections !== 'object') return null
+  const confirm = (u: unknown) => (u && typeof u === 'object' && !('state' in u) ? { ...u, state: 'confirmed' } : u)
+  const s = r.sections as Record<string, unknown>
+  const entries = (v: unknown) => (Array.isArray(v) ? v.map((e) => (e && typeof e === 'object' ? { ...e, units: Array.isArray((e as { units?: unknown }).units) ? (e as { units: unknown[] }).units.map(confirm) : [] } : e)) : v)
+  const sections = parseSections({
+    ...s,
+    summary: confirm(s.summary),
+    experience: entries(s.experience),
+    projects: entries(s.projects),
+    education: entries(s.education),
+    skills: Array.isArray(s.skills) ? s.skills.map(confirm) : s.skills,
+  })
+  return {
+    language: r.language === 'zh' ? 'zh' : 'en',
+    name: str(r.name),
+    template: r.template === 'modern' ? 'modern' : 'classic',
+    sections,
+  }
+}
+
 /** Imported text is the user's own existing wording, so it starts confirmed. */
 export function sectionsFromParsed(p: ParsedResume): ResumeSections {
   const entries = (list: ParsedResume['experience']) => list.map((e) => newEntry(e.heading, e.subheading, e.dates, e.bullets.map((b) => newUnit(b.text, 'confirmed', b.factIds))))
   return {
     name: p.name,
     contact: p.contact,
+    photo: '',
+    titles: {},
     summary: newUnit(p.summary, p.summary ? 'confirmed' : 'draft'),
     experience: entries(p.experience),
     projects: entries(p.projects),

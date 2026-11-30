@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useCareer } from '../../career/context'
 import { errorText, useI18n } from '../../i18n/context'
 import type { MessageKey } from '../../i18n/en'
@@ -6,16 +6,18 @@ import { factLine, type CareerFact, type FactCategory } from '../../lib/careerFa
 import { cn } from '../../lib/format'
 import {
   addUnitForFact,
-  ENTRY_SECTIONS,
+  DEFAULT_TITLES,
   mapUnit,
   newEntry,
   newFactsFor,
   newUnit,
+  sectionOrder,
   type EntrySection,
   type ResumeEntry,
   type ResumeSections,
   type ResumeUnit,
   type ResumeVersion,
+  type SectionKey,
 } from '../../lib/resumes'
 import { Spinner } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -42,6 +44,12 @@ export function ResumeEditor({ resume, onChange, job = null, context, onApplyToB
   const langName = resume.language === 'zh' ? t('d.lang.zh') : t('d.lang.en')
 
   const unitProps = { resume, setSections, job, context, onApplyToBase }
+  const titleProps = {
+    titles: s.titles,
+    defaults: DEFAULT_TITLES[resume.language],
+    hint: t('re.titleHint'),
+    onTitle: (key: SectionKey, value: string) => setSections((x) => ({ ...x, titles: { ...x.titles, [key]: value } })),
+  }
   const newFacts = newFactsFor(resume, facts)
 
   const updateEntry = (key: EntrySection, id: string, patch: Partial<ResumeEntry>) =>
@@ -61,17 +69,37 @@ export function ResumeEditor({ resume, onChange, job = null, context, onApplyToB
     <div className="flex flex-col gap-6">
       {newFacts.length > 0 && <NewFactsBanner resume={resume} facts={newFacts} langName={langName} setSections={setSections} onIgnore={(id) => onChange((r) => ({ ...r, ignoredFactIds: [...r.ignoredFactIds, id] }))} />}
 
-      <div className="rounded-2xl bg-white px-4 py-3 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">
-        <input value={s.name} onChange={(e) => setSections((x) => ({ ...x, name: e.target.value }))} placeholder={t('re.name')} className={cn(input, 'w-full text-[20px] font-bold')} />
-        <input value={s.contact} onChange={(e) => setSections((x) => ({ ...x, contact: e.target.value }))} placeholder={t('re.contact')} className={cn(input, 'mt-1 w-full text-[13px] text-ink-2')} />
+      <div className="flex gap-4 rounded-2xl bg-white px-4 py-3 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">
+        <div className="min-w-0 flex-1">
+          <input value={s.name} onChange={(e) => setSections((x) => ({ ...x, name: e.target.value }))} placeholder={t('re.name')} className={cn(input, 'w-full text-[20px] font-bold')} />
+          <textarea
+            value={s.contact}
+            rows={Math.max(2, s.contact.split('\n').length)}
+            onChange={(e) => setSections((x) => ({ ...x, contact: e.target.value }))}
+            placeholder={t('re.contactPh')}
+            aria-label={t('re.contact')}
+            className={cn(input, 'mt-1 block w-full resize-none text-[13px] leading-relaxed text-ink-2')}
+          />
+        </div>
+        <PhotoField photo={s.photo} classic={resume.template !== 'modern'} onChange={(photo) => setSections((x) => ({ ...x, photo }))} />
       </div>
 
-      <Section title={t('re.summary')}>
-        <UnitRow unit={s.summary} section="summary" {...unitProps} />
-      </Section>
-
-      {ENTRY_SECTIONS.map((key) => (
-        <Section key={key} title={t(`re.${key}` as MessageKey)}>
+      {sectionOrder(resume.template).map((key) =>
+        key === 'summary' ? (
+          <Section key={key} sectionKey={key} {...titleProps}>
+            <UnitRow unit={s.summary} section="summary" {...unitProps} />
+          </Section>
+        ) : key === 'skills' ? (
+          <Section key={key} sectionKey={key} {...titleProps}>
+            {s.skills.map((u) => (
+              <UnitRow key={u.id} unit={u} section="skills" {...unitProps} />
+            ))}
+            <button type="button" onClick={() => setSections((x) => ({ ...x, skills: [...x.skills, newUnit()] }))} className="py-2.5 text-[12.5px] font-medium text-[#0071e3]">
+              + {t('re.addSkill')}
+            </button>
+          </Section>
+        ) : (
+        <Section key={key} sectionKey={key} {...titleProps}>
           {s[key].map((e, i) => (
             <div key={e.id} className="border-b border-black/[0.05] py-3 last:border-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -107,25 +135,96 @@ export function ResumeEditor({ resume, onChange, job = null, context, onApplyToB
             + {t('re.addEntry')}
           </button>
         </Section>
-      ))}
-
-      <Section title={t('re.skills')}>
-        {s.skills.map((u) => (
-          <UnitRow key={u.id} unit={u} section="skills" {...unitProps} />
-        ))}
-        <button type="button" onClick={() => setSections((x) => ({ ...x, skills: [...x.skills, newUnit()] }))} className="py-2.5 text-[12.5px] font-medium text-[#0071e3]">
-          + {t('re.addSkill')}
-        </button>
-      </Section>
+        ),
+      )}
     </div>
   )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** A résumé section. Its title is the heading that gets printed, so it is edited in place. */
+function Section({
+  sectionKey,
+  titles,
+  defaults,
+  hint,
+  onTitle,
+  children,
+}: {
+  sectionKey: SectionKey
+  titles: Partial<Record<SectionKey, string>>
+  defaults: Record<SectionKey, string>
+  hint: string
+  onTitle: (key: SectionKey, value: string) => void
+  children: React.ReactNode
+}) {
   return (
     <div>
-      <p className="px-4 pb-1.5 text-[12px] font-medium tracking-wide text-ink-3 uppercase">{title}</p>
+      <input
+        value={titles[sectionKey] ?? ''}
+        placeholder={defaults[sectionKey]}
+        title={hint}
+        aria-label={hint}
+        onChange={(e) => onTitle(sectionKey, e.target.value)}
+        className="w-full bg-transparent px-4 pb-1.5 text-[12px] font-medium tracking-wide text-ink-3 uppercase placeholder:text-ink-3 focus:text-ink focus:outline-none"
+      />
       <div className="rounded-2xl bg-white px-4 py-1 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">{children}</div>
+    </div>
+  )
+}
+
+/** Head-shot for the Classic layout, cropped to 3:4 and stored small. */
+function PhotoField({ photo, classic, onChange }: { photo: string; classic: boolean; onChange: (photo: string) => void }) {
+  const { t } = useI18n()
+  const file = useRef<HTMLInputElement>(null)
+  const pick = async (f: File) => {
+    const url = URL.createObjectURL(f)
+    try {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      const W = 300
+      const H = 400
+      const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight)
+      const w = W / scale
+      const h = H / scale
+      const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H })
+      // Centered horizontally, biased to the top so the face stays in frame.
+      canvas.getContext('2d')?.drawImage(img, (img.naturalWidth - w) / 2, Math.max(0, (img.naturalHeight - h) * 0.2), w, h, 0, 0, W, H)
+      onChange(canvas.toDataURL('image/jpeg', 0.88))
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+  return (
+    <div className="flex w-[74px] shrink-0 flex-col items-center gap-1" title={t('re.photoHint')}>
+      <button
+        type="button"
+        onClick={() => file.current?.click()}
+        aria-label={photo ? t('re.photoReplace') : t('re.photoAdd')}
+        className={cn('grid h-[88px] w-[66px] place-items-center overflow-hidden rounded-md border border-dashed border-black/[0.15] text-[11px] text-ink-3', !classic && photo && 'opacity-50')}
+      >
+        {photo ? <img src={photo} alt="" className="size-full object-cover" /> : t('re.photo')}
+      </button>
+      {photo ? (
+        <button type="button" onClick={() => onChange('')} className="text-[11px] text-ink-3 hover:text-[#d70015]">
+          {t('re.photoRemove')}
+        </button>
+      ) : (
+        <button type="button" onClick={() => file.current?.click()} className="text-[11px] font-medium text-[#0071e3]">
+          {t('re.photoAdd')}
+        </button>
+      )}
+      <input
+        ref={file}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void pick(f)
+        }}
+      />
     </div>
   )
 }
