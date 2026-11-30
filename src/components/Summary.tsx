@@ -1,7 +1,6 @@
 import type { TFunction } from '../i18n/context'
 import { useI18n } from '../i18n/context'
-import { MARKETS } from '../lib/markets'
-import { useMarket } from '../market/context'
+import { countryFilterLabel, type CountryFilterValue } from '../lib/countries'
 import type { Job } from '../types/job'
 
 interface Stat {
@@ -27,14 +26,13 @@ function summarize(jobs: Job[], t: TFunction): Stat[] {
   ]
 }
 
-export function Summary({ jobs }: { jobs: Job[] }) {
+export function Summary({ jobs, filter }: { jobs: Job[]; filter: CountryFilterValue }) {
   const { t, locale, lang } = useI18n()
-  const { market } = useMarket()
   const today = new Intl.DateTimeFormat(locale, { weekday: 'long', month: 'long', day: 'numeric' }).format()
   return (
     <div className="px-4 pt-8 pb-7 sm:px-8">
       <p className="text-[13px] font-medium text-ink-3">
-        {today} · {MARKETS[market].label[lang]}
+        {today} · {countryFilterLabel(filter, lang)}
       </p>
       <h2 className="mt-0.5 text-[32px] leading-tight font-bold tracking-[-0.03em] text-ink">{t('summary.pipeline')}</h2>
 

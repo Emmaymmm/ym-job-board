@@ -30,8 +30,10 @@ export interface Job {
   /** Where the role came from (e.g. "LinkedIn", "Imported"). */
   source: string
   analysis: FitAnalysis | null
-  /** Which market's board this job is tracked on. */
+  /** Region: 'cn' for mainland China, 'my' for International (every other country). Follows `country`. */
   market: Market
+  /** Country the role is based in (English name, e.g. "Singapore"); '' when unknown. Absent on older jobs. */
+  country?: string
   /** The Discover opportunity this application was prepared from, if any. */
   opportunityId?: string
   /** Application Studio work for this application (Sprint 3). */

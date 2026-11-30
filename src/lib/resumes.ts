@@ -123,6 +123,10 @@ export interface ResumeVersion {
   archived: boolean
   /** Facts the user chose not to include in this résumé ("Ignore for This Resume"). */
   ignoredFactIds: string[]
+  /** This résumé as edited in the A4 editor (Resume Forge's own JSON), once opened there. */
+  forge?: Record<string, unknown>
+  /** When `forge` was last saved. */
+  forgeUpdatedAt?: number
   createdAt: number
   updatedAt: number
 }
@@ -253,6 +257,7 @@ export function parseResumeLibrary(raw: unknown): ResumeLibrary {
                 template: v.template === 'modern' ? 'modern' : 'classic',
                 archived: v.archived === true,
                 ignoredFactIds: Array.isArray(v.ignoredFactIds) ? v.ignoredFactIds.filter((x: unknown): x is string => typeof x === 'string') : [],
+                ...(v.forge && typeof v.forge === 'object' && Array.isArray(v.forge.sections) ? { forge: v.forge as Record<string, unknown>, forgeUpdatedAt: Number(v.forgeUpdatedAt) || 0 } : {}),
                 createdAt: Number(v.createdAt) || Date.now(),
                 updatedAt: Number(v.updatedAt) || Date.now(),
               } satisfies ResumeVersion,

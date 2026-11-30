@@ -80,8 +80,8 @@ export function DataSheet({ jobs, onImport, onClose, onOpenAssistant }: DataShee
   const [error, setError] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
 
-  // Duplicates are checked within the market being imported into.
-  const existing = new Set(jobs.filter((j) => j.market === market).map(jobKey))
+  // Duplicates are checked across every country.
+  const existing = new Set(jobs.map(jobKey))
   const fresh = preview ? preview.rows.filter((r) => !existing.has(jobKey(r))) : []
 
   const pickSheet = async (file: File) => {

@@ -8,6 +8,7 @@ export const STORAGE_KEY = 'ym-job-board:v1'
 export const PROFILE_KEY = 'ym-job-board:profile'
 export const LEADS_KEY = 'ym-job-board:leads'
 export const MARKET_KEY = 'ym-job-board:market'
+export const BOARD_COUNTRY_KEY = 'ym-job-board:board-country'
 export const CRITERIA_KEY = 'ym-job-board:criteria'
 export const OPPORTUNITIES_KEY = 'ym-job-board:opportunities'
 export const STRATEGY_KEY = 'ym-job-board:search-strategy'
@@ -125,6 +126,7 @@ export function toJob(raw: unknown): Job | null {
     source: str(r.source),
     analysis: toAnalysis(r.analysis),
     market: isMarket(r.market) ? r.market : readActiveMarket(),
+    ...(typeof r.country === 'string' ? { country: r.country } : {}),
     ...(typeof r.opportunityId === 'string' && r.opportunityId ? { opportunityId: r.opportunityId } : {}),
     ...(r.studio ? { studio: parseStudio(r.studio, parseJdAnalysis) } : {}),
     ...optionalDates(r),

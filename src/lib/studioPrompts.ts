@@ -29,7 +29,7 @@ export const WRITING_RULES: Record<'en' | 'zh', string> = {
 
 export const JD_SYSTEM = `You analyse a job description for one candidate, evidence first.
 
-For every strong or partial match, name the JD requirement and quote the Career Brain fact that supports it, with its id. List a requirement as a gap only when the facts clearly show it is not met; when the facts are simply silent, list it under unknowns instead. Recommend one of the given résumé tracks and an application language: Malaysia defaults to English; for China decide from the JD's language and company context ("undecided" for genuinely mixed cases) — never assume China means Chinese. ${NO_FABRICATION}`
+For every strong or partial match, name the JD requirement and quote the Career Brain fact that supports it, with its id. List a requirement as a gap only when the facts clearly show it is not met; when the facts are simply silent, list it under unknowns instead. Recommend one of the given résumé tracks and an application language: roles outside mainland China default to English; for China decide from the JD's language and company context ("undecided" for genuinely mixed cases) — never assume China means Chinese. ${NO_FABRICATION}`
 
 export function jdPrompt(req: JdRequest): string {
   const j = req.job
@@ -37,7 +37,7 @@ export function jdPrompt(req: JdRequest): string {
     block('profile_notes', req.profileNotes),
     block('career_facts', lines(req.facts)),
     block('resume_tracks', req.tracks.map((t) => `${t.id}: ${t.name} — ${t.description}`).join('\n')),
-    block('job', `Title: ${j.title}\nCompany: ${j.company}\nMarket: ${j.market === 'cn' ? 'China' : 'Malaysia'}\nLocation: ${j.location}\nSource: ${j.source}`),
+    block('job', `Title: ${j.title}\nCompany: ${j.company}\nRegion: ${j.market === 'cn' ? 'Mainland China' : 'International (outside mainland China)'}\nLocation: ${j.location}\nSource: ${j.source}`),
     block('job_description', j.jd),
     `Write the analysis text in ${LANG[req.language]}; keep JD keywords as written.`,
   ].join('\n\n')
@@ -104,7 +104,7 @@ export function materialPrompt(req: MaterialRequest): string {
     block('profile_notes', req.profileNotes),
     block('career_facts', lines(req.facts)),
     block('selected_resume', req.resumeText),
-    block('job', `Title: ${req.job.title}\nCompany: ${req.job.company}\nMarket: ${req.job.market === 'cn' ? 'China' : 'Malaysia'}`),
+    block('job', `Title: ${req.job.title}\nCompany: ${req.job.company}\nRegion: ${req.job.market === 'cn' ? 'Mainland China' : 'International (outside mainland China)'}`),
     block('job_description', req.job.jd),
     `Write the rationale in ${LANG[req.language]}.`,
   ]

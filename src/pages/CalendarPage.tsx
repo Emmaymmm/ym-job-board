@@ -56,9 +56,7 @@ export function CalendarPage({ focus, onClearFocus }: CalendarPageProps) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [showPast, setShowPast] = useState(false)
 
-  // The market filter follows the header switch until changed here.
-  const [marketChoice, setMarketChoice] = useState<{ forMarket: Market; value: MarketFilter }>({ forMarket: market, value: market })
-  const marketFilter = marketChoice.forMarket === market ? marketChoice.value : market
+  const [marketFilter, setMarketFilter] = useState<MarketFilter>('both')
   const both = marketFilter === 'both'
 
   const visible = useMemo(
@@ -137,7 +135,7 @@ export function CalendarPage({ focus, onClearFocus }: CalendarPageProps) {
           label={t('header.market')}
           size="sm"
           value={marketFilter}
-          onChange={(value) => setMarketChoice({ forMarket: market, value })}
+          onChange={setMarketFilter}
           options={[...MARKET_IDS.map((m) => ({ value: m as MarketFilter, label: MARKETS[m].label[lang] })), { value: 'both', label: t('cal.bothMarkets') }]}
         />
         {view !== 'agenda' ? (

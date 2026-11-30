@@ -113,6 +113,8 @@ AI prepares; you decide. Nothing is ever submitted or sent for you.
 
 **Career Brain** (Profile page tabs): *Profile* notes, structured **Career Facts** (the shared, language-neutral source of truth; extract them from your Profile or add them one by one), the **Résumé Library**, and **Answers & Playbooks** (application answers per market, plus BOSS / LinkedIn / Xiaohongshu outreach rules).
 
+**A4 Editor (Resume Forge)** — the *Résumé* tab, and *A4 Editor* on any résumé, open [Resume Forge](https://github.com/Emmaymmm/resume-forge) inside the board: edit on the A4 page, templates, one-page fit, résumé health check, JD keyword match (the application's JD is passed in) and PDF export. Its copy is saved on the résumé (`forge`) as you type; the library text Studio uses is not changed. Forge is bundled as one file at `public/resume-forge/index.html`; to update it from a sibling checkout run `npm run forge:update`.
+
 **Résumé Library** — tracks (AI Product, FDE / AI Solutions, plus your own) × English / Chinese × base versions, plus tailored copies. Résumés are structured (summary, experience, projects, education, skills); every bullet links to Career Fact ids and has a state: *draft*, *needs review*, *confirmed*, *locked*.
 
 - Chinese and English résumés are independent wording layers — never translated into each other.

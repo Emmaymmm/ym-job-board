@@ -10,16 +10,20 @@ import { Header, type Page } from './components/Header'
 import { JobModal } from './components/JobModal'
 import { ResumesSummary } from './components/ResumesSummary'
 import { Summary } from './components/Summary'
+import { CountryFilter } from './components/CountryFilter'
+import { countryOf, matchesCountry, parseCountryFilter } from './lib/countries'
 import { useJobs } from './hooks/useJobs'
 import { useI18n } from './i18n/context'
 import { useMarket } from './market/context'
 import { usePersistentState } from './hooks/usePersistentState'
 import { parseOpportunities } from './lib/opportunities'
 import { isProfileEmpty, parseProfile, profileToMarkdown } from './lib/profile'
-import { LEADS_KEY, OPPORTUNITIES_KEY, PROFILE_KEY, readKey, SCHEMA_VERSION, SCHEMA_VERSION_KEY, writeKey } from './lib/storage'
+import { BOARD_COUNTRY_KEY, LEADS_KEY, OPPORTUNITIES_KEY, PROFILE_KEY, readKey, SCHEMA_VERSION, SCHEMA_VERSION_KEY, writeKey } from './lib/storage'
 import { DiscoverPage } from './pages/DiscoverPage'
 import { ProfilePage, type CareerTab } from './pages/ProfilePage'
 import { StudioPage } from './pages/StudioPage'
+import { ForgePage } from './pages/ForgePage'
+import { canGoBackFromForge, openForge } from './lib/forge'
 import { GoalsPage } from './pages/GoalsPage'
 import { GoalSheet } from './components/goals/GoalSheet'
 import { GoalsSummary } from './components/goals/GoalsSummary'
@@ -47,6 +51,8 @@ const PAGES: readonly Page[] = ['board', 'discover', 'calendar', 'profile', 'goa
 /** "#discover" → discover; "#studio/<applicationId>" → studio; "#interview/<id>?s=practice" → an Interview Workspace. */
 const routeFromHash = (): { page: Page; studioId: string; interviewId: string } => {
   const h = location.hash.slice(1).split('?')[0]
+  // "#forge/<resumeId>?job=<applicationId>" opens the A4 résumé editor; the id rides in studioId.
+  if (h.startsWith('forge/') && h.length > 6) return { page: 'forge', studioId: decodeURIComponent(h.slice(6)), interviewId: '' }
   // "#resume/<id>" (from the Application Assistant) shows a résumé over the dashboard.
   if (h.startsWith('resume/')) return { page: 'board', studioId: '', interviewId: '' }
   if (h.startsWith('studio/') && h.length > 7) return { page: 'studio', studioId: decodeURIComponent(h.slice(7)), interviewId: '' }
@@ -71,8 +77,9 @@ export default function App() {
   /** null = closed; '' = new goal; otherwise the goal id. */
   const [goalSheet, setGoalSheet] = useState<string | null>(null)
   const [calendarFocus, setCalendarFocus] = useState<CalendarFocus | null>(null)
-  // Each market is tracked separately; the board only ever sees the active one.
-  const marketJobs = useMemo(() => jobs.filter((j) => j.market === market), [jobs, market])
+  // The board shows every country; a filter narrows it to one country, or to China / outside China.
+  const [countryFilter, setCountryFilter] = usePersistentState(BOARD_COUNTRY_KEY, parseCountryFilter)
+  const marketJobs = useMemo(() => jobs.filter((j) => matchesCountry(j, countryFilter)), [jobs, countryFilter])
   const [profile, setProfile] = usePersistentState(PROFILE_KEY, parseProfile)
   // Sprint 2: opportunities replace the old Discover "leads"; those are migrated on first read and the old key is kept.
   const [opportunities, setOpportunities] = usePersistentState(OPPORTUNITIES_KEY, loadOpportunities)
@@ -91,7 +98,7 @@ export default function App() {
 
   const profileMarkdown = useMemo(() => profileToMarkdown(profile), [profile])
   const profileEmpty = isProfileEmpty(profile)
-  const inboxCount = opportunities.filter((o) => o.state === 'new' && o.market === market && !o.applicationId).length
+  const inboxCount = opportunities.filter((o) => o.state === 'new' && !o.applicationId).length
 
   useEffect(() => {
     if (readKey(SCHEMA_VERSION_KEY) !== SCHEMA_VERSION) writeKey(SCHEMA_VERSION_KEY, SCHEMA_VERSION)
@@ -111,7 +118,7 @@ export default function App() {
       setInterviewId(r.interviewId)
       setPreviewResumeId(resumeFromHash())
       // Opening an Interview Workspace from an application sheet replaces the sheet.
-      if (r.page === 'interview' || r.page === 'interviews') {
+      if (r.page === 'interview' || r.page === 'interviews' || r.page === 'forge') {
         setModal(null)
         window.scrollTo({ top: 0 })
       }
@@ -140,7 +147,7 @@ export default function App() {
   const visibleJobs = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase()
     if (!q) return marketJobs
-    return marketJobs.filter((j) => [j.company, j.role, j.location, j.notes, j.source].some((f) => f.toLowerCase().includes(q)))
+    return marketJobs.filter((j) => [j.company, j.role, j.location, countryOf(j), j.notes, j.source].some((f) => f.toLowerCase().includes(q)))
   }, [marketJobs, deferredQuery])
 
   const openCreate = useCallback((status: StageId = 'wishlist') => setModal({ mode: 'create', status }), [])
@@ -199,7 +206,14 @@ export default function App() {
         page={page}
         onPageChange={(p) => {
           setCalendarFocus(null)
-          setPage(p)
+          if (p !== 'forge') return setPage(p)
+          // Résumé tab: the A4 editor on the résumé edited most recently, or the library when there is none.
+          const latest = [...library.resumes].filter((r) => !r.archived).sort((a, b) => Math.max(b.updatedAt, b.forgeUpdatedAt ?? 0) - Math.max(a.updatedAt, a.forgeUpdatedAt ?? 0))[0]
+          if (latest) openForge(latest.id)
+          else {
+            setCareerTab('resumes')
+            setPage('profile')
+          }
         }}
         inboxCount={inboxCount}
         query={query}
@@ -211,14 +225,14 @@ export default function App() {
       <main className="flex flex-1 flex-col">
         {page === 'board' && (
           <>
-            <Summary jobs={marketJobs} />
+            <Summary jobs={marketJobs} filter={countryFilter} />
             <ResumesSummary
               onViewAll={() => {
                 setCareerTab('resumes')
                 setPage('profile')
               }}
             />
-            <GoalsSummary goals={goalsApi.goals} inputs={progressInputs} market={market} onOpen={setGoalSheet} onAdd={() => setGoalSheet('')} onViewAll={() => setPage('goals')} />
+            <GoalsSummary goals={goalsApi.goals} inputs={progressInputs} onOpen={setGoalSheet} onAdd={() => setGoalSheet('')} onViewAll={() => setPage('goals')} />
             <UpcomingEvents onOpenCalendar={() => setPage('calendar')} doneGoalIds={doneGoalIds} />
             <InterviewsSummary onViewAll={() => setPage('interviews')} />
             {deferredQuery && (
@@ -226,6 +240,7 @@ export default function App() {
                 {t(visibleJobs.length === 1 ? 'board.result' : 'board.results', { n: visibleJobs.length, q: deferredQuery.trim() })}
               </p>
             )}
+            <CountryFilter jobs={jobs} value={countryFilter} onChange={setCountryFilter} />
             <Board jobs={visibleJobs} onAdd={openCreate} onOpen={openEdit} onMove={moveJob} />
           </>
         )}
@@ -262,6 +277,19 @@ export default function App() {
           <CalendarPage key={calendarFocus ? `${calendarFocus.jobId}|${calendarFocus.date}` : 'all'} focus={calendarFocus} onClearFocus={() => setCalendarFocus(null)} />
         )}
         {page === 'profile' && <ProfilePage profile={profile} onChange={setProfile} tab={careerTab} onTabChange={setCareerTab} profileMarkdown={profileMarkdown} />}
+        {page === 'forge' && (
+          <ForgePage
+            key={studioId}
+            resumeId={studioId}
+            jobs={jobs}
+            jobId={new URLSearchParams(location.hash.split('?')[1] ?? '').get('job') ?? ''}
+            onBack={() => {
+              if (canGoBackFromForge()) return history.back()
+              setCareerTab('resumes')
+              setPage('profile')
+            }}
+          />
+        )}
         {page === 'studio' && (
           <StudioPage
             key={studioId}

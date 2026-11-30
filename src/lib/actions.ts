@@ -51,7 +51,7 @@ export function jobActions(t: ActionTarget, market: Market): JobAction[] {
 }
 
 /** Source-aware actions for a Discover opportunity. Nothing here submits anything. */
-export function opportunityActions(o: { source: import('./schemas').SourceKind; sourceUrl: string; company: string; title: string; market: Market }): {
+export function opportunityActions(o: { source: import('./schemas').SourceKind; sourceUrl: string; company: string; title: string; market: Market; location?: string }): {
   prepare: MessageKey
   open: { label: MessageKey; href: string }
 } {
@@ -60,7 +60,7 @@ export function opportunityActions(o: { source: import('./schemas').SourceKind; 
     boss: { label: 'action.openBoss', href: `https://www.zhipin.com/web/geek/job?query=${enc(query)}` },
     linkedin: {
       label: 'action.openLinkedIn',
-      href: `https://www.linkedin.com/jobs/search/?keywords=${enc(query)}&location=${o.market === 'my' ? 'Malaysia' : 'China'}`,
+      href: `https://www.linkedin.com/jobs/search/?keywords=${enc(query)}&location=${o.market === 'my' ? enc(o.location || 'Malaysia') : 'China'}`,
     },
     jobstreet: { label: 'action.openJobStreet', href: `https://my.jobstreet.com/${slug(query) || 'all'}-jobs` },
     hiredly: { label: 'action.openHiredly', href: 'https://my.hiredly.com/jobs' },

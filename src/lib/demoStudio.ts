@@ -100,7 +100,7 @@ export function demoJd(req: JdRequest): JdAnalysisResult {
     trackReason: track && track.n > 0 ? `Demo: the JD mentions words associated with “${track.t.name}”.` : 'Demo: no track-specific words found; defaulting to the first track.',
     suggestedLanguage: lang,
     languageReason:
-      req.job.market === 'my' ? 'Malaysia roles default to English.' : lang === 'zh' ? 'The JD is written mainly in Chinese.' : lang === 'en' ? 'The JD is written in English.' : 'The JD mixes Chinese and English.',
+      req.job.market === 'my' ? 'Roles outside mainland China default to English.' : lang === 'zh' ? 'The JD is written mainly in Chinese.' : lang === 'en' ? 'The JD is written in English.' : 'The JD mixes Chinese and English.',
     stories: related.slice(0, 3).map((f) => f.text),
     interviewQuestions: [],
   }

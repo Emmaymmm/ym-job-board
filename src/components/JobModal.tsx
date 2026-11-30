@@ -8,11 +8,12 @@ import { JobActions } from './JobActions'
 import { JobCalendarGroup } from './JobCalendarGroup'
 import { ApplicationInterviews } from './interview/ApplicationInterviews'
 import { ApplicationDates, type ApplicationDatesValue } from './ApplicationDates'
-import { MARKET_IDS, MARKETS, type Market } from '../lib/markets'
+import { MARKETS, type Market } from '../lib/markets'
+import { COUNTRIES, countryOf, inferCountry, normalizeCountry, regionOf } from '../lib/countries'
 import { useMarket } from '../market/context'
 import { Icon } from './ui/Icon'
-import { Segmented } from './ui/Segmented'
 import { Group, NavButton, Sheet } from './ui/Sheet'
+import { Segmented } from './ui/Segmented'
 import { StageDot } from './ui/StageDot'
 
 export type JobModalTab = 'details' | 'fit'
@@ -52,6 +53,7 @@ const emptyInput = (status: StageId, market: Market): JobInput => ({
   source: '',
   analysis: null,
   market,
+  country: '',
 })
 
 /** One row of an iOS-style inset grouped list. */
@@ -85,7 +87,9 @@ export function JobModal({
 }: JobModalProps) {
   const { t, lang } = useI18n()
   const { market: currentMarket } = useMarket()
-  const [form, setForm] = useState<JobInput>(() => (job ? { ...job } : emptyInput(defaultStatus, activeMarket ?? currentMarket)))
+  const [form, setForm] = useState<JobInput>(() => (job ? { ...job, country: countryOf(job) } : emptyInput(defaultStatus, activeMarket ?? currentMarket)))
+  /** Once the country is typed by hand, the location no longer fills it in. */
+  const countryTouched = useRef(!!job)
   const [tab, setTab] = useState<JobModalTab>(initialTab)
   const [calendar, setCalendar] = useState<ApplicationDatesValue['calendar']>(() => ({
     deadline: !job?.applicationDeadline || !!job.dateEvents?.deadline,
@@ -109,6 +113,8 @@ export function JobModal({
       link: normalizeUrl(form.link),
       notes: form.notes.trim(),
       jd: form.jd.trim(),
+      country: normalizeCountry(form.country ?? ''),
+      market: regionOf(normalizeCountry(form.country ?? ''), form.market),
       // Unknown dates stay empty — nothing is invented.
       nextAction: form.nextAction?.trim() || undefined,
       followUpDate: form.followUpDate || undefined,
@@ -227,7 +233,32 @@ export function JobModal({
 
             <Group title={t('modal.details')}>
               <Row label={t('modal.location')}>
-                <input className={inputClass} placeholder={t('ph.location')} value={form.location} onChange={(e) => set('location', e.target.value)} />
+                <input className={inputClass} placeholder={t('ph.location')} value={form.location} onChange={(e) => {
+                    const location = e.target.value
+                    setForm((f) => {
+                      if (countryTouched.current) return { ...f, location }
+                      const country = inferCountry(location)
+                      return { ...f, location, country, market: regionOf(country, f.market) }
+                    })
+                  }} />
+              </Row>
+              <Row label={t('modal.country')}>
+                <input
+                  className={inputClass}
+                  list="job-country-options"
+                  placeholder={t('ph.country')}
+                  value={form.country ?? ''}
+                  onChange={(e) => {
+                    countryTouched.current = true
+                    const country = e.target.value
+                    setForm((f) => ({ ...f, country, market: regionOf(normalizeCountry(country), f.market) }))
+                  }}
+                />
+                <datalist id="job-country-options">
+                  {COUNTRIES.map((c) => (
+                    <option key={c.name} value={lang === 'zh' ? c.zh : c.name} />
+                  ))}
+                </datalist>
               </Row>
               <Row label={t('modal.salary')}>
                 <input className={inputClass} placeholder={t('ph.salary')} value={form.salary} onChange={(e) => set('salary', e.target.value)} />
@@ -257,15 +288,9 @@ export function JobModal({
               </Row>
               <div className="flex min-h-11 items-center gap-4 border-b border-black/[0.06] px-4">
                 <span className="w-24 shrink-0 text-[14px] text-ink">{t('modal.market')}</span>
-                <div className="ml-auto">
-                  <Segmented
-                    label={t('modal.market')}
-                    size="sm"
-                    value={form.market}
-                    onChange={(m) => set('market', m)}
-                    options={MARKET_IDS.map((m) => ({ value: m, label: MARKETS[m].label[lang] }))}
-                  />
-                </div>
+                <span className="ml-auto py-2.5 text-[14px] text-ink-3" title={t('modal.regionHint')}>
+                  {MARKETS[form.market].label[lang]}
+                </span>
               </div>
               <Row label={t('modal.source')}>
                 <input className={inputClass} placeholder={t('ph.source')} value={form.source} onChange={(e) => set('source', e.target.value)} />

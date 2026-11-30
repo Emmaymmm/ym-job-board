@@ -11,7 +11,8 @@
     "ext:build": "node extension/build.mjs",
     "ext:typecheck": "tsc -p extension/tsconfig.json",
     "ext:lint": "oxlint extension/src extension/harness",
-    "ext:package": "node extension/build.mjs && cd extension/dist && zip -qr ../ym-application-assistant.zip ."
+    "ext:package": "node extension/build.mjs && cd extension/dist && zip -qr ../ym-application-assistant.zip .",
+    "forge:update": "npm --prefix ../resume-forge run build && cp ../resume-forge/dist/index.html public/resume-forge/index.html"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

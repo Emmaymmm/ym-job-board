@@ -8,6 +8,7 @@ import { NavButton, Sheet } from '../ui/Sheet'
 import { ResumeEditor } from './ResumeEditor'
 import { ResumePreview } from './ResumePreview'
 import { ResumeStatusTag } from './StateTag'
+import { openForge } from '../../lib/forge'
 
 /** Full-screen editor for one résumé from the library. Changes save as you go. */
 export function ResumeSheet({ resumeId, onClose }: { resumeId: string; onClose: () => void }) {
@@ -53,6 +54,9 @@ export function ResumeSheet({ resumeId, onClose }: { resumeId: string; onClose: 
           />
           <Button icon="doc" onClick={() => setPreview(true)}>
             {t('re.preview')}
+          </Button>
+          <Button variant="primary" icon="doc" title={t('forge.openHint')} onClick={() => openForge(resume.id, resume.applicationId)}>
+            {t('forge.open')}
           </Button>
         </div>
         <ResumeEditor resume={resume} onChange={onChange} context={resume.name} />

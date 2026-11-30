@@ -164,7 +164,7 @@ export function interpretDemo(req: PlanRequest): AgentPlan {
   // With no role named, "expand" works from the current active keywords.
   const basis = roles.length ? roles : wantsExpansion ? ROLES.filter((r) => target.some((m) => (req.strategy[m]?.active ?? []).some((k) => r.match.test(k)))) : []
   const suggestions = target.flatMap((m) =>
-    basis.flatMap((r) => r.related[m].map((k) => ({ ...k, reason: `${r.name} · ${m === 'cn' ? 'China' : 'Malaysia'}` }))),
+    basis.flatMap((r) => r.related[m].map((k) => ({ ...k, reason: `${r.name} · ${m === 'cn' ? 'China' : 'International'}` }))),
   )
   const seen = new Set<string>()
   const keywordSuggestions = suggestions.filter((s) => !seen.has(s.text.toLowerCase()) && seen.add(s.text.toLowerCase()))

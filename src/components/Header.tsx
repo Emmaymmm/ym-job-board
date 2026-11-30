@@ -1,11 +1,9 @@
 import { forwardRef } from 'react'
 import { useI18n } from '../i18n/context'
-import { MARKET_IDS, MARKETS } from '../lib/markets'
-import { useMarket } from '../market/context'
 import { Icon } from './ui/Icon'
 import { Segmented } from './ui/Segmented'
 
-export type Page = 'board' | 'discover' | 'calendar' | 'profile' | 'studio' | 'goals' | 'interviews' | 'interview'
+export type Page = 'board' | 'discover' | 'calendar' | 'profile' | 'studio' | 'goals' | 'interviews' | 'interview' | 'forge'
 
 interface HeaderProps {
   page: Page
@@ -22,10 +20,10 @@ export const Header = forwardRef<HTMLInputElement, HeaderProps>(function Header(
   searchRef,
 ) {
   const { t, lang, setLang } = useI18n()
-  const { market, setMarket } = useMarket()
   const pages = [
     { value: 'board', label: t('nav.board'), icon: 'board' },
     { value: 'discover', label: t('nav.discover'), icon: 'sparkles', badge: inboxCount },
+    { value: 'forge', label: t('nav.resume'), icon: 'doc' },
     { value: 'calendar', label: t('nav.calendar'), icon: 'calendar' },
     { value: 'profile', label: t('nav.profile'), icon: 'person' },
   ] as const
@@ -35,13 +33,6 @@ export const Header = forwardRef<HTMLInputElement, HeaderProps>(function Header(
         <div className="flex flex-1 items-center gap-2.5">
           <img src="/favicon.svg" alt="" className="size-7" />
           <h1 className="text-[17px] font-semibold tracking-[-0.02em] text-ink max-xl:hidden">YM Job Board</h1>
-          <Segmented
-            label={t('header.market')}
-            size="sm"
-            value={market}
-            onChange={setMarket}
-            options={MARKET_IDS.map((m) => ({ value: m, label: MARKETS[m].label[lang] }))}
-          />
         </div>
 
         <div className="max-md:hidden">

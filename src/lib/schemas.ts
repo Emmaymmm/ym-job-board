@@ -26,7 +26,7 @@ export type VisaState = (typeof VISA_STATES)[number]
 
 /** One posting found by an AI web search (or pasted back from an external agent). */
 export const SearchOpportunitySchema = z.object({
-  market: z.enum(['cn', 'my']).describe('"cn" for Mainland China, "my" for Malaysia.'),
+  market: z.enum(['cn', 'my']).describe('"cn" for Mainland China, "my" for International (any country outside mainland China).'),
   title: z.string().describe('Job title as written in the posting.'),
   company: z.string(),
   location: z.string(),
@@ -88,7 +88,7 @@ export const AgentPlanSchema = z.object({
   keywordSuggestions: z
     .array(
       z.object({
-        text: z.string().describe('A job-title keyword native to the market (Chinese and/or English for China, English for Malaysia).'),
+        text: z.string().describe('A job-title keyword native to the market (Chinese and/or English for China, English for International).'),
         bucket: z.enum(['active', 'exploring']),
         reason: z.string().describe('Why this keyword is related.'),
       }),

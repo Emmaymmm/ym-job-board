@@ -22,8 +22,8 @@ export function AnswersPanel() {
         <h3 className="text-[19px] font-semibold tracking-[-0.015em] text-ink">{lang === 'zh' ? '申请答案库' : 'Application Answer Library'}</h3>
         <p className="mt-1 mb-4 max-w-2xl text-[13px] leading-relaxed text-ink-3">
           {lang === 'zh'
-            ? '事实类问题会直接建议这里保存的答案；开放式问题会以这里的内容为参考，针对每个岗位重新起草。中国和马来西亚的答案可以不同。'
-            : 'Factual questions reuse these saved answers; open-ended ones use them as notes and are drafted fresh for each job. China and Malaysia answers can differ.'}
+            ? '事实类问题会直接建议这里保存的答案；开放式问题会以这里的内容为参考，针对每个岗位重新起草。中国和海外的答案可以不同。'
+            : 'Factual questions reuse these saved answers; open-ended ones use them as notes and are drafted fresh for each job. China and International answers can differ.'}
         </p>
         <div className="flex flex-col gap-3">
           {ANSWER_QUESTIONS.map((q) => (
