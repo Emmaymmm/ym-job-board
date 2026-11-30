@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { forwardRef, useState } from 'react'
 import { useI18n } from '../i18n/context'
 import { Icon } from './ui/Icon'
 import { Segmented } from './ui/Segmented'
@@ -20,6 +20,15 @@ export const Header = forwardRef<HTMLInputElement, HeaderProps>(function Header(
   searchRef,
 ) {
   const { t, lang, setLang } = useI18n()
+  // Opened as an installed app there is no address bar, so offer the page's link here.
+  const [installed] = useState(() => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true)
+  const [copied, setCopied] = useState(false)
+  const copyLink = () => {
+    void navigator.clipboard?.writeText(location.href).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    })
+  }
   const pages = [
     { value: 'board', label: t('nav.board'), icon: 'board' },
     { value: 'discover', label: t('nav.discover'), icon: 'sparkles', badge: inboxCount },
@@ -57,6 +66,17 @@ export const Header = forwardRef<HTMLInputElement, HeaderProps>(function Header(
                 /
               </kbd>
             </label>
+          )}
+          {installed && (
+            <button
+              type="button"
+              onClick={copyLink}
+              title={t('header.copyLink')}
+              aria-label={t('header.copyLink')}
+              className="grid size-9 place-items-center rounded-full text-ink-2 transition-all duration-200 hover:bg-black/[0.05] hover:text-ink"
+            >
+              <Icon name={copied ? 'check' : 'link'} className="size-[18px]" />
+            </button>
           )}
           <button
             type="button"

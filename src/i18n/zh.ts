@@ -46,6 +46,7 @@ export const zh: Record<MessageKey, string> = {
   'aikey.saved': '已保存（…{tail}）',
   'aikey.save': '保存',
   'aikey.remove': '删除',
+  'header.copyLink': '复制本页链接（可在浏览器中打开）',
   'nav.profile': '我的资料',
   'nav.pages': '页面',
   'header.search': '搜索',

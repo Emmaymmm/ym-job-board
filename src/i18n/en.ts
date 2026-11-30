@@ -44,6 +44,7 @@ export const en = {
   'aikey.saved': 'Key saved (…{tail})',
   'aikey.save': 'Save',
   'aikey.remove': 'Remove',
+  'header.copyLink': 'Copy link to this page (to open it in a browser)',
   'nav.profile': 'Profile',
   'nav.pages': 'Pages',
   'header.search': 'Search',
