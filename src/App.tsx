@@ -8,6 +8,7 @@ import { isUpcoming, sortEvents } from './lib/events'
 import { CalendarPage, type CalendarFocus } from './pages/CalendarPage'
 import { Header, type Page } from './components/Header'
 import { JobModal } from './components/JobModal'
+import { ResumesSummary } from './components/ResumesSummary'
 import { Summary } from './components/Summary'
 import { useJobs } from './hooks/useJobs'
 import { useI18n } from './i18n/context'
@@ -211,6 +212,12 @@ export default function App() {
         {page === 'board' && (
           <>
             <Summary jobs={marketJobs} />
+            <ResumesSummary
+              onViewAll={() => {
+                setCareerTab('resumes')
+                setPage('profile')
+              }}
+            />
             <GoalsSummary goals={goalsApi.goals} inputs={progressInputs} market={market} onOpen={setGoalSheet} onAdd={() => setGoalSheet('')} onViewAll={() => setPage('goals')} />
             <UpcomingEvents onOpenCalendar={() => setPage('calendar')} doneGoalIds={doneGoalIds} />
             <InterviewsSummary onViewAll={() => setPage('interviews')} />
