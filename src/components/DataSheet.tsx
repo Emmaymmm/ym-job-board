@@ -19,8 +19,11 @@ import {
   readKey,
   STORAGE_KEY,
   STRATEGY_KEY,
+  removeKey,
   writeKey,
 } from '../lib/storage'
+import { flushCloud } from '../cloud/sync'
+import { CloudSection } from './CloudSection'
 import { MarketSection } from './MarketSection'
 import { AiModeBadge } from './ui/AiModeBadge'
 import { useAssistant } from '../assistant/context'
@@ -141,7 +144,7 @@ export function DataSheet({ jobs, onImport, onClose, onOpenAssistant }: DataShee
       // v2 sections; v1 backups have none, and absent keys leave current data untouched.
       const extended = backup.data && typeof backup.data === 'object' ? (backup.data as Record<string, unknown>) : {}
       for (const k of EXTENDED_BACKUP_KEYS) if (extended[k] !== undefined && extended[k] !== null) writeKey(k, extended[k])
-      location.reload()
+      void flushCloud().finally(() => location.reload())
     } catch (e) {
       setError(e instanceof SyntaxError ? t('err.not_json') : errorText(e, t))
     }
@@ -149,8 +152,9 @@ export function DataSheet({ jobs, onImport, onClose, onOpenAssistant }: DataShee
 
   const clearAll = () => {
     if (!confirmClear) return setConfirmClear(true)
-    ALL_KEYS.forEach((k) => localStorage.removeItem(k))
-    location.reload()
+    ALL_KEYS.forEach((k) => removeKey(k))
+    // With cloud sync on, the removal is uploaded too, so other devices are cleared as well.
+    void flushCloud().finally(() => location.reload())
   }
 
   if (preview) {
@@ -266,6 +270,7 @@ export function DataSheet({ jobs, onImport, onClose, onOpenAssistant }: DataShee
             />
           </div>
         </Group>
+        <CloudSection />
         <Group title={t('ai.title')} footer={t('d.ai.demoHint')}>
           <div className="px-4 py-3">
             <AiModeBadge className="text-[13.5px] text-ink" />

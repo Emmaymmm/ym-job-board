@@ -129,6 +129,14 @@ AI prepares; you decide. Nothing is ever submitted or sent for you.
 
 **AI** — Studio tasks each have their own prompt and endpoint (`/api/ai/jd`, `tailor`, `optimize`, `material`, `fact`, `extract-facts`, `draft-unit`, `parse-resume`), return validated JSON, and receive only the Career Facts relevant to the job. Without an API key, a labelled demo mode splits text, matches words literally, reorders, tidies formatting and fills templates with your own fact text — and says so when it can't do something (e.g. writing English from a Chinese fact).
 
+
+## Hosted site, test versions and cloud sync
+
+- **Site:** `.github/workflows/pages.yml` builds every push to `main` and publishes it to GitHub Pages (`gh-pages` branch) at `https://<owner>.github.io/ym-job-board/`. One-time setup: *Settings → Pages → Build and deployment → Deploy from a branch → `gh-pages` / root*. (Pages on a private repository needs GitHub Pro; otherwise make the code repository public; your data stays private either way.)
+- **Test versions:** every pull request is published to `…/ym-job-board/preview/<number>/` and linked in a PR comment; it is removed when the PR closes. A test version keeps its own copy of the data (`VITE_STORAGE_NS`) and only *reads* the cloud, so trying it can never change the real board.
+- **Cloud sync:** *Settings → Cloud Sync* connects a private repository you own (e.g. `ym-job-board-data`) with a fine-grained token limited to that repository (*Contents: Read and write*). Each stored key is a file in `data/`; changes upload a few seconds after they happen (one commit), and other devices pick them up on focus and every minute. When the same part is changed on two devices, the last upload wins. Per-device settings (the token, the AI key, Google sign-in, the extension link) never upload. Code: `src/cloud/sync.ts`.
+- **AI on the hosted site:** there is no server, so AI runs in the browser with the key saved in *Settings → Anthropic API Key* (stored only in that browser). The tasks are the same ones `npm run dev` serves (`src/ai/engine.ts`).
+
 ## Goals & Milestones (Sprint 4)
 
 Career outcomes, not a to-do list. **My Goals** on the Dashboard shows up to three active goals (Focus first); **View All** opens the Goals view (`#goals`) with Active / Completed / All, grouped into Job Search, Projects, Learning and Other.

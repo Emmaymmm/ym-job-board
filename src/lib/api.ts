@@ -59,7 +59,27 @@ import {
   type StoryVersionRequest,
 } from './schemas'
 
+/** The Anthropic key saved in Settings on this browser (shared by the real site and its test builds). */
+export const AI_KEY_STORAGE = 'ym-job-board:anthropic-key'
+export function browserAiKey(): string {
+  try {
+    return localStorage.getItem(AI_KEY_STORAGE)?.trim() ?? ''
+  } catch {
+    return ''
+  }
+}
+/** Built for a host with no AI server (GitHub Pages): AI runs in the browser with the saved key. */
+const STATIC_HOST = import.meta.env.VITE_STATIC === '1'
+
 async function post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
+  const key = browserAiKey()
+  if (key || STATIC_HOST) {
+    if (!key) throw new CodedError('no_key')
+    const { runInBrowser } = await import('../ai/browser')
+    const parsed = schema.safeParse(await runInBrowser(path, body, key))
+    if (!parsed.success) throw new CodedError('bad_result')
+    return parsed.data
+  }
   let res: Response
   try {
     res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -86,6 +106,8 @@ export const analyzeOpportunityRequest = (req: OpportunityAnalyzeRequest) => pos
 
 /** Whether the local AI server has an API key; null if the server isn't reachable. */
 export async function aiStatus(): Promise<boolean | null> {
+  if (browserAiKey()) return true
+  if (STATIC_HOST) return false
   try {
     const res = await fetch('/api/ai/status')
     if (!res.ok) return null
