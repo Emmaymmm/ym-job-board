@@ -17,6 +17,7 @@ npm run dev
 | **Discover** | AI-assisted opportunity workspace — see *Discover — Opportunity Agent* below. |
 | **Profile** | Your reusable application facts (basics, education, experience, projects, skills, preferences, common answers). Import/export as Markdown. |
 | **AI Fit** (tab in a job's sheet) | Paste the JD (or leave it empty to have Claude read the JD link). Claude returns a fit score and verdict, where you match, gaps, highlights to lead with, résumé bullets to add, and keywords. |
+| **Résumés** (tab in Profile) | English and Chinese base résumés, edited in place and exported as PDF, Word, HTML or a résumé file (.json). Two layouts: **Classic** (centered name, rules under headings, “➤” bullets with bold lead-in labels, optional photo) and **Modern**. Section headings are editable (e.g. 实习经历). **Import File** reads a résumé file back in. |
 | **Settings & Data** (database icon) | Import Excel / CSV — including Feishu/Lark exports with Chinese headers (公司名称, 岗位, 当前进度, 投递日期…). Export/restore a JSON backup. Clear data. |
 
 ### AI without an API key

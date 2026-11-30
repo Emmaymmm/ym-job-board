@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useCareer } from '../../career/context'
 import { errorText, useI18n } from '../../i18n/context'
 import { factLine } from '../../lib/careerFacts'
@@ -7,10 +7,12 @@ import {
   cloneSections,
   emptySections,
   newUnit,
+  parseResumeFile,
   RESUME_LANGS,
   resumeStatus,
   type ResumeLang,
   type ResumeSections,
+  type ResumeTemplate,
   sectionsFromParsed,
   type ResumeVersion,
 } from '../../lib/resumes'
@@ -28,9 +30,12 @@ export function ResumeLibraryPanel() {
   const [importing, setImporting] = useState<{ trackId: string; language: ResumeLang } | null>(null)
   const [newTrack, setNewTrack] = useState({ name: '', description: '' })
   const [showArchived, setShowArchived] = useState(false)
+  const [fileError, setFileError] = useState('')
+  const fileInput = useRef<HTMLInputElement>(null)
+  const fileTarget = useRef<{ trackId: string; language: ResumeLang } | null>(null)
   const langName = (l: ResumeLang) => (l === 'zh' ? t('d.lang.zh') : t('d.lang.en'))
 
-  const createBase = (trackId: string, language: ResumeLang, sections: ResumeSections) => {
+  const createBase = (trackId: string, language: ResumeLang, sections: ResumeSections, template: ResumeTemplate = 'classic', name = '') => {
     const track = library.tracks.find((x) => x.id === trackId)
     const version = Math.max(0, ...library.resumes.filter((r) => r.kind === 'base' && r.trackId === trackId && r.language === language).map((r) => r.version)) + 1
     const now = Date.now()
@@ -40,12 +45,13 @@ export function ResumeLibraryPanel() {
       trackId,
       language,
       market: '',
-      name: `${t('rl.baseName', { track: track?.name ?? '', lang: language.toUpperCase() })} ${t('rl.version', { n: version })}`,
+      name: name || `${t('rl.baseName', { track: track?.name ?? '', lang: language.toUpperCase() })} ${t('rl.version', { n: version })}`,
       version,
       applicationId: '',
       opportunityId: '',
       baseResumeId: '',
       sections,
+      template,
       archived: false,
       ignoredFactIds: [],
       createdAt: now,
@@ -66,6 +72,20 @@ export function ResumeLibraryPanel() {
     createBase(trackId, language, s)
   }
 
+  /** A résumé file (.json) exported from this app — or prepared for it — becomes a new base résumé. Its own language wins. */
+  const importFile = async (file: File) => {
+    const target = fileTarget.current
+    if (!target) return
+    setFileError('')
+    try {
+      const parsed = parseResumeFile(JSON.parse(await file.text()))
+      if (!parsed) throw new Error('not a résumé file')
+      createBase(target.trackId, parsed.language, parsed.sections, parsed.template, parsed.name)
+    } catch {
+      setFileError(t('rl.importFileError'))
+    }
+  }
+
   const resumes = library.resumes.filter((r) => showArchived || !r.archived)
   const archivedCount = library.resumes.filter((r) => r.archived).length
   const row = (r: ResumeVersion) => (
@@ -81,7 +101,7 @@ export function ResumeLibraryPanel() {
         <button
           type="button"
           title={t('rl.newVersion')}
-          onClick={() => createBase(r.trackId, r.language, cloneSections(r.sections))}
+          onClick={() => createBase(r.trackId, r.language, cloneSections(r.sections), r.template)}
           className="text-[12px] font-medium text-ink-3 hover:text-ink"
         >
           {t('rl.newVersion')}
@@ -140,6 +160,16 @@ export function ResumeLibraryPanel() {
                     <button type="button" onClick={() => setImporting({ trackId: track.id, language })} className="text-[12.5px] font-medium text-[#0071e3]">
                       {t('rl.import')}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        fileTarget.current = { trackId: track.id, language }
+                        fileInput.current?.click()
+                      }}
+                      className="text-[12.5px] font-medium text-[#0071e3]"
+                    >
+                      {t('rl.importFile')}
+                    </button>
                     {facts.length > 0 && (
                       <button type="button" onClick={() => fromFacts(track.id, language)} className="text-[12.5px] font-medium text-[#0071e3]">
                         {t('rl.fromFacts')}
@@ -173,6 +203,19 @@ export function ResumeLibraryPanel() {
           {t('rl.addTrack')}
         </Button>
       </div>
+
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void importFile(f)
+        }}
+      />
+      {fileError && <p className="text-[13px] text-[#a2524b]">{fileError}</p>}
 
       {archivedCount > 0 && (
         <button type="button" onClick={() => setShowArchived((v) => !v)} className="self-start text-[12.5px] text-ink-3 hover:text-ink">

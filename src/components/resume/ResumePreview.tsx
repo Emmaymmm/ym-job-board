@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { errorText, useI18n } from '../../i18n/context'
 import { copyText } from '../../lib/api'
 import { useCareer } from '../../career/context'
-import { downloadDocx, downloadHtml, exportFileName, printResume, resumeHtml, resumeText } from '../../lib/resumeExport'
+import { downloadDocx, downloadHtml, downloadJson, exportFileName, printResume, resumeHtml, resumeText } from '../../lib/resumeExport'
 import type { ResumeVersion } from '../../lib/resumes'
 import { Button } from '../ui/Button'
 import { NavButton, Sheet } from '../ui/Sheet'
@@ -35,6 +35,9 @@ export function ExportActions({ resume }: { resume: ResumeVersion }) {
         </Button>
         <Button variant="ghost" icon="download" onClick={() => run(() => downloadHtml(resume, trackName))}>
           {t('ex.html')}
+        </Button>
+        <Button variant="ghost" icon="download" onClick={() => run(() => downloadJson(resume, trackName))}>
+          {t('ex.json')}
         </Button>
         <Button
           variant="ghost"

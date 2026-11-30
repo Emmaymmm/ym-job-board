@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useCareer } from '../../career/context'
 import { useI18n } from '../../i18n/context'
-import { resumeStatus, type ResumeVersion } from '../../lib/resumes'
+import { RESUME_TEMPLATES, resumeStatus, type ResumeVersion } from '../../lib/resumes'
 import { Button } from '../ui/Button'
+import { Segmented } from '../ui/Segmented'
 import { NavButton, Sheet } from '../ui/Sheet'
 import { ResumeEditor } from './ResumeEditor'
 import { ResumePreview } from './ResumePreview'
@@ -43,6 +44,13 @@ export function ResumeSheet({ resumeId, onClose }: { resumeId: string; onClose: 
             className="min-w-0 flex-1 bg-transparent text-[20px] font-bold tracking-[-0.02em] text-ink focus:outline-none"
           />
           <ResumeStatusTag status={resumeStatus(resume, facts)} />
+          <Segmented
+            size="sm"
+            label={t('re.template')}
+            value={resume.template}
+            onChange={(template) => onChange((r) => ({ ...r, template, updatedAt: Date.now() }))}
+            options={RESUME_TEMPLATES.map((v) => ({ value: v, label: t(`re.template.${v}`) }))}
+          />
           <Button icon="doc" onClick={() => setPreview(true)}>
             {t('re.preview')}
           </Button>
