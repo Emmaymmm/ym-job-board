@@ -1,10 +1,13 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useCareer } from '../career/context'
-import { Button } from '../components/ui/Button'
+import { Button, Spinner } from '../components/ui/Button'
 import { Icon } from '../components/ui/Icon'
 import { NavButton, Sheet } from '../components/ui/Sheet'
 import { errorText, useI18n } from '../i18n/context'
 import { openForge } from '../lib/forge'
+import { cn } from '../lib/format'
+import { factLine } from '../lib/careerFacts'
+import { applyForgeTailor, copyProfile, forgeDocOf, forgeTailorInputs, makeForgeTailoredCopy } from '../lib/forgeTailor'
 import { addImported, languageOf, readResumeFile, type ImportedResume } from '../lib/resumeImport'
 import { emptySections, sectionsFromParsed, type ResumeVersion } from '../lib/resumes'
 
@@ -13,6 +16,10 @@ export function ResumesPage({ onOpenLibrary }: { onOpenLibrary: () => void }) {
   const { t, locale } = useI18n()
   const { library, setLibrary } = useCareer()
   const [importing, setImporting] = useState(false)
+  /** Tailor sheet: open with the résumé to start from ('' = let the user pick). */
+  const [tailorFrom, setTailorFrom] = useState<string | null>(null)
+  /** Copy-personal-info sheet: the résumé that receives the details. */
+  const [profileTo, setProfileTo] = useState<ResumeVersion | null>(null)
   const resumes = library.resumes.filter((r) => !r.archived).sort((a, b) => Math.max(b.updatedAt, b.forgeUpdatedAt ?? 0) - Math.max(a.updatedAt, a.forgeUpdatedAt ?? 0))
 
   /** Adds the résumé and opens it in the A4 editor (the hash change lands after this render). */
@@ -39,9 +46,14 @@ export function ResumesPage({ onOpenLibrary }: { onOpenLibrary: () => void }) {
         <Button icon="plus" onClick={() => add({ name: '', language: 'zh', template: 'classic', sections: emptySections() })}>
           {t('rs.new')}
         </Button>
-        <Button variant="primary" icon="upload" onClick={() => setImporting(true)}>
+        <Button icon="upload" onClick={() => setImporting(true)}>
           {t('rs.import')}
         </Button>
+        {resumes.length > 0 && (
+          <Button variant="primary" icon="sparkles" onClick={() => setTailorFrom('')}>
+            {t('rt.open')}
+          </Button>
+        )}
       </div>
 
       {resumes.length === 0 ? (
@@ -60,6 +72,18 @@ export function ResumesPage({ onOpenLibrary }: { onOpenLibrary: () => void }) {
                   {[r.language === 'zh' ? t('d.lang.zh') : t('d.lang.en'), r.kind === 'tailored' ? t('rl.tailored') : '', t('resumes.updated', { date: when(r) })].filter(Boolean).join(' · ')}
                 </span>
               </button>
+              <div className="flex gap-1 border-t border-black/[0.05] px-3 py-2">
+                <button type="button" onClick={() => setTailorFrom(r.id)} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#0071e3] hover:bg-[#0071e3]/[0.07]">
+                  <Icon name="sparkles" className="size-3.5" />
+                  {t('rt.fromThis')}
+                </button>
+                {resumes.length > 1 && (
+                  <button type="button" onClick={() => setProfileTo(r)} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-ink-2 hover:bg-black/[0.05] hover:text-ink">
+                    <Icon name="person" className="size-3.5" />
+                    {t('rp.open')}
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => remove(r)}
@@ -78,6 +102,9 @@ export function ResumesPage({ onOpenLibrary }: { onOpenLibrary: () => void }) {
         {t('rs.advanced')}
         <Icon name="chevronRight" className="size-3.5" />
       </button>
+
+      {tailorFrom !== null && <TailorSheet resumes={resumes} initialId={tailorFrom} onClose={() => setTailorFrom(null)} />}
+      {profileTo && <CopyProfileSheet target={profileTo} resumes={resumes.filter((x) => x.id !== profileTo.id)} onClose={() => setProfileTo(null)} />}
 
       {importing && (
         <ImportResumeSheet
@@ -189,6 +216,167 @@ function ImportResumeSheet({ onClose, onImported }: { onClose: () => void; onImp
           />
         </section>
         {error && <p className="px-1 text-[13px] text-[#a2524b]">{error}</p>}
+      </div>
+    </Sheet>
+  )
+}
+
+const inputCls = 'block w-full rounded-xl bg-black/[0.04] px-3 py-2.5 text-[13px] leading-relaxed text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071e3]/25'
+const cardCls = 'flex flex-col gap-2 rounded-2xl bg-white p-4 shadow-[0_0_0_1px_rgba(0,0,0,0.03)]'
+
+/**
+ * One click from a JD to a tailored résumé: pick the résumé to start from, paste the JD,
+ * and a tailored copy opens in the A4 editor. The starting résumé is never changed.
+ */
+function TailorSheet({ resumes, initialId, onClose }: { resumes: ResumeVersion[]; initialId: string; onClose: () => void }) {
+  const { t, lang } = useI18n()
+  const { library, setLibrary, agent, mode, facts } = useCareer()
+  // Default: the résumé the user clicked, else their most recent main (non-tailored) one.
+  const [baseId, setBaseId] = useState(() => initialId || (resumes.find((r) => r.kind === 'base') ?? resumes[0])?.id || '')
+  const [company, setCompany] = useState('')
+  const [role, setRole] = useState('')
+  const [jd, setJd] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const base = resumes.find((r) => r.id === baseId)
+  const factLines = useMemo(() => facts.map(factLine), [facts])
+
+  const run = async () => {
+    if (!base || !jd.trim()) return
+    setBusy(true)
+    setError('')
+    try {
+      const doc = forgeDocOf(base)
+      const track = library.tracks.find((x) => x.id === base.trackId)
+      const r = await agent.tailor({
+        language: lang,
+        profileNotes: '',
+        facts: factLines,
+        resumeLanguage: base.language,
+        trackName: track?.name ?? '',
+        job: { title: role.trim(), company: company.trim(), jd: jd.trim() },
+        ...forgeTailorInputs(doc),
+      })
+      const { doc: tailored } = applyForgeTailor(doc, r)
+      const label = [company.trim(), role.trim()].filter(Boolean).join(' · ') || t('rt.unnamedJob')
+      const version = library.resumes.filter((x) => x.baseResumeId === base.id && x.kind === 'tailored').length + 1
+      const copy = makeForgeTailoredCopy(base, tailored, { name: t('rt.copyName', { label, base: base.name || t('rl.untitled') }), jd: jd.trim(), version })
+      setLibrary((l) => ({ ...l, resumes: [...l.resumes, copy] }))
+      onClose()
+      openForge(copy.id)
+    } catch (e) {
+      setError(errorText(e, t))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Sheet
+      onClose={onClose}
+      labelledBy="tailor-title"
+      nav={[
+        <NavButton key="l" onClick={onClose}>
+          {t('modal.cancel')}
+        </NavButton>,
+        <h2 key="c" id="tailor-title" className="text-[15px] font-semibold text-ink">
+          {t('rt.title')}
+        </h2>,
+        <NavButton key="r" strong disabled={!base || !jd.trim() || busy} onClick={() => void run()}>
+          {t('rt.generate')}
+        </NavButton>,
+      ]}
+    >
+      <div className="flex flex-col gap-4 overflow-y-auto px-4 pt-5 pb-6 sm:px-5">
+        <section className={cardCls}>
+          <p className="text-[14px] font-medium text-ink">{t('rt.base')}</p>
+          <select value={baseId} onChange={(e) => setBaseId(e.target.value)} className={inputCls}>
+            {resumes.map((r) => (
+              <option key={r.id} value={r.id}>
+                {(r.name || t('rl.untitled')) + (r.kind === 'tailored' ? ` (${t('rl.tailored')})` : '')}
+              </option>
+            ))}
+          </select>
+          <p className="text-[12.5px] leading-relaxed text-ink-3">{t('rt.baseHint')}</p>
+        </section>
+        <section className={cardCls}>
+          <p className="text-[14px] font-medium text-ink">{t('rt.job')}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder={t('rt.company')} className={inputCls} />
+            <input value={role} onChange={(e) => setRole(e.target.value)} placeholder={t('rt.role')} className={inputCls} />
+          </div>
+          <textarea autoFocus rows={12} value={jd} onChange={(e) => setJd(e.target.value)} placeholder={t('rt.jdPh')} className={cn(inputCls, 'resize-y')} />
+          <p className="text-[12.5px] leading-relaxed text-ink-3">{t('rt.hint')}</p>
+          {mode === 'demo' && <p className="text-[12px] text-ink-3">{t('st.demoTailor')}</p>}
+          <div className="flex items-center gap-3">
+            <Button variant="primary" icon="sparkles" loading={busy} disabled={!base || !jd.trim() || busy} onClick={() => void run()}>
+              {t('rt.generate')}
+            </Button>
+            {busy && (
+              <span className="flex items-center gap-2 text-[13px] text-ink-2">
+                <Spinner className="text-ink-3" />
+                {t('st.tailoring')}
+              </span>
+            )}
+          </div>
+        </section>
+        {error && <p className="px-1 text-[13px] text-[#a2524b]">{error}</p>}
+      </div>
+    </Sheet>
+  )
+}
+
+/** Copies name, contact details and photo from another résumé, in one click. */
+function CopyProfileSheet({ target, resumes, onClose }: { target: ResumeVersion; resumes: ResumeVersion[]; onClose: () => void }) {
+  const { t } = useI18n()
+  const { setLibrary } = useCareer()
+  const [sourceId, setSourceId] = useState(resumes[0]?.id ?? '')
+  const source = resumes.find((r) => r.id === sourceId)
+  const preview = source ? ((forgeDocOf(source).profile ?? {}) as Record<string, string>) : {}
+
+  const apply = () => {
+    if (!source) return
+    setLibrary((l) => ({ ...l, resumes: l.resumes.map((r) => (r.id === target.id ? copyProfile(r, source) : r)) }))
+    onClose()
+  }
+
+  return (
+    <Sheet
+      onClose={onClose}
+      labelledBy="copy-profile-title"
+      nav={[
+        <NavButton key="l" onClick={onClose}>
+          {t('modal.cancel')}
+        </NavButton>,
+        <h2 key="c" id="copy-profile-title" className="text-[15px] font-semibold text-ink">
+          {t('rp.title')}
+        </h2>,
+        <NavButton key="r" strong disabled={!source} onClick={apply}>
+          {t('rp.apply')}
+        </NavButton>,
+      ]}
+    >
+      <div className="flex flex-col gap-4 overflow-y-auto px-4 pt-5 pb-6 sm:px-5">
+        <section className={cardCls}>
+          <p className="text-[14px] font-medium text-ink">{t('rp.from')}</p>
+          <select value={sourceId} onChange={(e) => setSourceId(e.target.value)} className={inputCls}>
+            {resumes.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name || t('rl.untitled')}
+              </option>
+            ))}
+          </select>
+          <p className="text-[12.5px] leading-relaxed text-ink-3">{t('rp.hint', { name: target.name || t('rl.untitled') })}</p>
+          {source && (
+            <div className="flex items-center gap-3 rounded-xl bg-black/[0.03] p-3">
+              {preview.photo && <img src={preview.photo} alt="" className="h-14 w-11 rounded object-cover" />}
+              <div className="min-w-0 text-[12.5px] leading-relaxed text-ink-2">
+                <p className="font-semibold text-ink">{preview.name}</p>
+                <p className="truncate">{[preview.phone, preview.email, preview.location, preview.website].filter(Boolean).join(' · ')}</p>
+              </div>
+            </div>
+          )}
+        </section>
       </div>
     </Sheet>
   )
