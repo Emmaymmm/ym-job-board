@@ -1,0 +1,1 @@
+import{t as e}from"./demoStudio-BfN93Q7N.js";export{e as demoDetectFact};
