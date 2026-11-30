@@ -23,7 +23,8 @@ import { DiscoverPage } from './pages/DiscoverPage'
 import { ProfilePage, type CareerTab } from './pages/ProfilePage'
 import { StudioPage } from './pages/StudioPage'
 import { ForgePage } from './pages/ForgePage'
-import { canGoBackFromForge, openForge } from './lib/forge'
+import { canGoBackFromForge } from './lib/forge'
+import { ResumesPage } from './pages/ResumesPage'
 import { GoalsPage } from './pages/GoalsPage'
 import { GoalSheet } from './components/goals/GoalSheet'
 import { GoalsSummary } from './components/goals/GoalsSummary'
@@ -48,7 +49,7 @@ import type { Job, StageId } from './types/job'
 
 type ModalState = { mode: 'create'; status: StageId } | { mode: 'edit'; job: Job } | { mode: 'data' } | null
 
-const PAGES: readonly Page[] = ['board', 'discover', 'calendar', 'profile', 'goals', 'interviews']
+const PAGES: readonly Page[] = ['board', 'discover', 'calendar', 'profile', 'goals', 'interviews', 'resumes']
 /** "#discover" → discover; "#studio/<applicationId>" → studio; "#interview/<id>?s=practice" → an Interview Workspace. */
 const routeFromHash = (): { page: Page; studioId: string; interviewId: string } => {
   const h = location.hash.slice(1).split('?')[0]
@@ -207,14 +208,7 @@ export default function App() {
         page={page}
         onPageChange={(p) => {
           setCalendarFocus(null)
-          if (p !== 'forge') return setPage(p)
-          // Résumé tab: the A4 editor on the résumé edited most recently, or the library when there is none.
-          const latest = [...library.resumes].filter((r) => !r.archived).sort((a, b) => Math.max(b.updatedAt, b.forgeUpdatedAt ?? 0) - Math.max(a.updatedAt, a.forgeUpdatedAt ?? 0))[0]
-          if (latest) openForge(latest.id)
-          else {
-            setCareerTab('resumes')
-            setPage('profile')
-          }
+          setPage(p)
         }}
         inboxCount={inboxCount}
         query={query}
@@ -227,12 +221,7 @@ export default function App() {
         {page === 'board' && (
           <>
             <Summary jobs={marketJobs} filter={countryFilter} />
-            <ResumesSummary
-              onViewAll={() => {
-                setCareerTab('resumes')
-                setPage('profile')
-              }}
-            />
+            <ResumesSummary onViewAll={() => setPage('resumes')} />
             <GoalsSummary goals={goalsApi.goals} inputs={progressInputs} onOpen={setGoalSheet} onAdd={() => setGoalSheet('')} onViewAll={() => setPage('goals')} />
             <UpcomingEvents onOpenCalendar={() => setPage('calendar')} doneGoalIds={doneGoalIds} />
             <InterviewsSummary onViewAll={() => setPage('interviews')} />
@@ -278,6 +267,14 @@ export default function App() {
           <CalendarPage key={calendarFocus ? `${calendarFocus.jobId}|${calendarFocus.date}` : 'all'} focus={calendarFocus} onClearFocus={() => setCalendarFocus(null)} />
         )}
         {page === 'profile' && <ProfilePage profile={profile} onChange={setProfile} tab={careerTab} onTabChange={setCareerTab} profileMarkdown={profileMarkdown} />}
+        {page === 'resumes' && (
+          <ResumesPage
+            onOpenLibrary={() => {
+              setCareerTab('resumes')
+              setPage('profile')
+            }}
+          />
+        )}
         {page === 'forge' && (
           <ForgePage
             key={studioId}
@@ -286,8 +283,7 @@ export default function App() {
             jobId={new URLSearchParams(location.hash.split('?')[1] ?? '').get('job') ?? ''}
             onBack={() => {
               if (canGoBackFromForge()) return history.back()
-              setCareerTab('resumes')
-              setPage('profile')
+              setPage('resumes')
             }}
           />
         )}

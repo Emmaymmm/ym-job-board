@@ -86,12 +86,14 @@ export const isManualAi = () => !browserAiKey() && manualAiSetting()
 
 /**
  * In member mode these run with the local rules instead of asking the user:
- * the fact check fires on its own after résumé edits, and the search plan would
- * mean a second copy-paste before every search.
+ * the fact check fires on its own after résumé edits, the search plan would
+ * mean a second copy-paste before every search, and an imported résumé should open at once.
  */
 const MANUAL_LOCAL: Record<string, (body: unknown) => Promise<unknown>> = {
   '/api/ai/fact': async (b) => (await import('./demoStudio')).demoDetectFact(b as FactDetectRequest),
   '/api/ai/plan': async (b) => (await import('./demoAgent')).interpretDemo(b as PlanRequest),
+  // Importing a résumé should open it straight away; the local split keeps the wording as written.
+  '/api/ai/parse-resume': async (b) => (await import('./demoStudio')).demoParseResume(b as ParseResumeRequest),
 }
 
 async function post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
