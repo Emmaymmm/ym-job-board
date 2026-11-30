@@ -7,6 +7,10 @@ import { CalendarProvider } from './calendar/CalendarProvider.tsx'
 import { CareerProvider } from './career/CareerProvider.tsx'
 import { InterviewProvider } from './interview/InterviewProvider.tsx'
 import './index.css'
+import { startCloud } from './cloud/sync'
+
+// With cloud sync on, bring this device up to date before the app reads its data.
+await startCloud()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

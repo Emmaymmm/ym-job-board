@@ -17,7 +17,8 @@
     "https://*.myworkdayjobs.com/*",
     "https://*.myworkdaysite.com/*",
     "http://localhost:5173/*",
-    "http://127.0.0.1:5173/*"
+    "http://127.0.0.1:5173/*",
+    "https://emmaymmm.github.io/ym-job-board/*"
   ],
   "optional_host_permissions": ["https://*/*"],
   "content_scripts": [
@@ -28,7 +29,7 @@
       "all_frames": true
     },
     {
-      "matches": ["http://localhost:5173/*", "http://127.0.0.1:5173/*"],
+      "matches": ["http://localhost:5173/*", "http://127.0.0.1:5173/*", "https://emmaymmm.github.io/ym-job-board/*"],
       "js": ["bridge.js"],
       "run_at": "document_start",
       "all_frames": false

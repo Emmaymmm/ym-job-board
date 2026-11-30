@@ -152,9 +152,20 @@ export function parseJobs(raw: unknown): Job[] {
   return Array.isArray(raw) ? raw.map(toJob).filter((j): j is Job => j !== null) : []
 }
 
+/**
+ * Test builds (PR previews) keep their data under their own prefix, so trying a new
+ * version never touches the real board's data. Empty for the real site and local dev.
+ */
+export const STORAGE_NS: string = import.meta.env.VITE_STORAGE_NS ?? ''
+/** The localStorage key a logical key is stored under. */
+export const physicalKey = (key: string) => STORAGE_NS + key
+
+/** Called after a key's stored value really changes (cloud sync listens). `undefined` = removed. */
+export const writeListeners = new Set<(key: string, raw: string | undefined) => void>()
+
 export function readKey(key: string): unknown {
   try {
-    const value = localStorage.getItem(key)
+    const value = localStorage.getItem(physicalKey(key))
     return value === null ? undefined : JSON.parse(value)
   } catch {
     return undefined
@@ -163,9 +174,23 @@ export function readKey(key: string): unknown {
 
 export function writeKey(key: string, value: unknown): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    const raw = JSON.stringify(value)
+    if (raw === undefined) return removeKey(key)
+    if (localStorage.getItem(physicalKey(key)) === raw) return
+    localStorage.setItem(physicalKey(key), raw)
+    writeListeners.forEach((fn) => fn(key, raw))
   } catch {
     // Storage full or unavailable (private mode) — keep working in memory.
+  }
+}
+
+export function removeKey(key: string): void {
+  try {
+    if (localStorage.getItem(physicalKey(key)) === null) return
+    localStorage.removeItem(physicalKey(key))
+    writeListeners.forEach((fn) => fn(key, undefined))
+  } catch {
+    // unavailable — nothing to remove
   }
 }
 

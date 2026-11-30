@@ -1,5 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
-import { readKey, writeKey } from '../lib/storage'
+import { physicalKey, readKey, writeKey } from '../lib/storage'
 
 /**
  * useState backed by a localStorage key. `parse` validates whatever is stored
@@ -12,7 +12,8 @@ export function usePersistentState<T>(key: string, parse: (raw: unknown) => T): 
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key === key) setValue(parse(readKey(key)))
+      // Other tabs, and cloud sync (which dispatches the same event), report changes here.
+      if (e.key === physicalKey(key)) setValue(parse(readKey(key)))
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)

@@ -1,0 +1,80 @@
+# Publishes the board to GitHub Pages (branch gh-pages):
+#   - every push to main  -> https://<owner>.github.io/<repo>/              (the real site)
+#   - every pull request  -> https://<owner>.github.io/<repo>/preview/<n>/  (a test copy, linked in a PR comment)
+#   - a closed pull request removes its test copy.
+# Test copies keep their own data (VITE_STORAGE_NS) and only read the cloud, so testing never changes real data.
+name: Publish site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# One publish at a time: they all write to the gh-pages branch.
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    env:
+      PREVIEW: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npm run build
+        env:
+          VITE_STATIC: '1'
+          VITE_STORAGE_NS: ${{ env.PREVIEW && format('preview-{0}:', env.PREVIEW) || '' }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+      - name: Publish
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./dist
+          destination_dir: ${{ env.PREVIEW && format('preview/{0}', env.PREVIEW) || '.' }}
+          keep_files: true
+          commit_message: ${{ env.PREVIEW && format('Preview for pull request {0}', env.PREVIEW) || 'Publish main' }}
+      - name: Link the test copy on the pull request
+        if: env.PREVIEW
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const url = `https://${context.repo.owner.toLowerCase()}.github.io/${context.repo.repo}/preview/${context.issue.number}/`
+            const marker = '<!-- preview-link -->'
+            const body = `${marker}\n**Test version / 测试版:** ${url}\n\nUpdated for ${context.sha.slice(0, 7)}. It uses a copy of your cloud data and never uploads, so testing can't change your real board. Merge to publish it to the real site.\n\n测试版使用云端数据的副本，不会上传，测试不会改动真实数据。合并后正式网站会自动更新。`
+            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number })
+            const mine = comments.find((c) => c.body?.includes(marker))
+            if (mine) await github.rest.issues.updateComment({ ...context.repo, comment_id: mine.id, body })
+            else await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body })
+
+  remove-preview:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+      - name: Remove the test copy
+        env:
+          N: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -d "preview/$N" ]; then
+            git rm -rq "preview/$N"
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Remove preview for pull request $N"
+            git push
+          fi

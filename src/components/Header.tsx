@@ -31,7 +31,7 @@ export const Header = forwardRef<HTMLInputElement, HeaderProps>(function Header(
     <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-[#f5f5f7]/75 backdrop-blur-xl backdrop-saturate-150">
       <div className="flex h-16 items-center gap-2 px-4 sm:gap-3 sm:px-8">
         <div className="flex flex-1 items-center gap-2.5">
-          <img src="/favicon.svg" alt="" className="size-7" />
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-7" />
           <h1 className="text-[17px] font-semibold tracking-[-0.02em] text-ink max-xl:hidden">YM Job Board</h1>
         </div>
 
