@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useI18n } from '../i18n/context'
-import { AI_KEY_STORAGE, browserAiKey } from '../lib/api'
+import { AI_KEY_STORAGE, browserAiKey, MANUAL_AI_STORAGE, manualAiSetting } from '../lib/api'
 import { connectCloud, disconnectCloud, getStatus, lastError, READ_ONLY, readConfig, subscribeStatus, syncNow } from '../cloud/sync'
 import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
@@ -129,14 +129,45 @@ function AiKeyGroup() {
             <Button onClick={() => save('')}>{t('aikey.remove')}</Button>
           </div>
         ) : (
+          <>
+          <ManualToggle />
           <div className="flex gap-2">
             <input className={field} type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="sk-ant-…" autoComplete="off" />
             <Button variant="primary" disabled={!value.trim()} onClick={() => save(value.trim())}>
               {t('aikey.save')}
             </Button>
           </div>
+          </>
         )}
       </div>
     </Group>
+  )
+}
+
+/** Without a key: run AI tasks in the user's own ChatGPT / Claude (copy and paste), or demo rules. */
+function ManualToggle() {
+  const { t } = useI18n()
+  const [manual] = useState(manualAiSetting)
+  const choose = (on: boolean) => {
+    try {
+      localStorage.setItem(MANUAL_AI_STORAGE, on ? '1' : '0')
+    } catch {
+      // unavailable
+    }
+    // AI mode is checked when pages open.
+    location.reload()
+  }
+  const option = (on: boolean, label: string) => (
+    <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-snug text-ink">
+      <input type="radio" name="ai-manual" checked={manual === on} onChange={() => choose(on)} className="mt-0.5 accent-[#0071e3]" />
+      {label}
+    </label>
+  )
+  return (
+    <div className="flex flex-col gap-2 border-b border-black/[0.06] pb-3">
+      <p className="text-[12px] font-medium text-ink-3">{t('aimode.title')}</p>
+      {option(true, t('aimode.manual'))}
+      {option(false, t('aimode.demo'))}
+    </div>
   )
 }

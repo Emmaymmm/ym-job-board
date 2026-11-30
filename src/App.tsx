@@ -42,6 +42,7 @@ import { AssistantContext } from './assistant/context'
 import { useApplicationAssistant } from './assistant/useApplicationAssistant'
 import { ApplicationAssistantSheet } from './components/assistant/ApplicationAssistantSheet'
 import { AssistantNotices } from './components/assistant/AssistantNotices'
+import { ManualAiDialog } from './components/ManualAiDialog'
 import { ResumePreview } from './components/resume/ResumePreview'
 import type { Job, StageId } from './types/job'
 
@@ -360,6 +361,8 @@ export default function App() {
         />
       )}
       <AssistantNotices />
+      {/* Member mode: AI tasks waiting to be run in the user's own ChatGPT / Claude. Topmost. */}
+      <ManualAiDialog />
       {/* Last, so it opens above an application's sheet. */}
       {/* A goal's milestone opens the goal, not the event editor. */}
       {editor && !('event' in editor && editor.event.goalId) && <EventSheet key={'event' in editor ? editor.event.id : 'new'} jobs={jobs} />}
