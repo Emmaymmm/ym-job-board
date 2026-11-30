@@ -252,9 +252,9 @@ export function shouldAutoComplete(g: CareerGoal, p: GoalProgress): boolean {
 }
 
 /** Dashboard order: focus first, then nearest deadline. */
-export function dashboardGoals(goals: CareerGoal[], market: Market, limit = 3): CareerGoal[] {
+export function dashboardGoals(goals: CareerGoal[], market?: Market, limit = 3): CareerGoal[] {
   return goals
-    .filter((g) => g.status === 'active' && (!g.market || g.market === market))
+    .filter((g) => g.status === 'active' && (!market || !g.market || g.market === market))
     .sort((a, b) => (a.priority === b.priority ? (a.deadline || '9999').localeCompare(b.deadline || '9999') : a.priority === 'focus' ? -1 : 1))
     .slice(0, limit)
 }

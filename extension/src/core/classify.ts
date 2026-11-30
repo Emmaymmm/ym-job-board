@@ -114,7 +114,7 @@ const ZH_NOTES: Record<string, string> = {
 }
 const localize = (note: string, L: Lang) => (L === 'zh' && note ? (ZH_NOTES[note] ?? note) : note)
 
-const MARKET_NAME: Record<Market, Record<Lang, string>> = { cn: { en: 'China', zh: '中国' }, my: { en: 'Malaysia', zh: '马来西亚' } }
+const MARKET_NAME: Record<Market, Record<Lang, string>> = { cn: { en: 'China', zh: '中国' }, my: { en: 'International', zh: '海外' } }
 
 /**
  * Classify one field and suggest a value. `formHasPhoneCode` lets a phone field

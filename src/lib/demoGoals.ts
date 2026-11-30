@@ -45,7 +45,7 @@ export function demoParseGoal(req: GoalParseRequest): GoalParse {
   const t = text.toLowerCase()
   const deadline = parseDeadline(text, req.today)
   const num = /(\d+)/.exec(text)
-  const market: GoalParse['market'] = /china|中国|大陆/.test(t) ? 'cn' : /malaysia|马来/.test(t) ? 'my' : 'any'
+  const market: GoalParse['market'] = /china|中国|大陆/.test(t) ? 'cn' : /malaysia|马来|international|overseas|海外|singapore|新加坡/.test(t) ? 'my' : 'any'
   // Interview sources first: "review 3 interviews" is not about opportunities.
   const interviewSource = /practi[cs]e|mock|练习|模拟面试/.test(t) ? 'interview_practice_sessions' : /review.{0,20}interview|interview.{0,20}review|复盘/.test(t) ? 'interview_reviews' : /\bstor(y|ies)\b|故事/.test(t) ? 'stories_prepared' : ''
   const isApps = !interviewSource && /appl|投递|申请|网申/.test(t)

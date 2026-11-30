@@ -5,6 +5,7 @@ import { useI18n, type TFunction } from '../i18n/context'
 import { EVENT_META, eventStart, isoDate, isUpcoming, parseDate, sortEvents, type CalendarEvent } from '../lib/events'
 import { STAGE_META } from '../lib/stages'
 import { cn, formatRelativeDate, hostname } from '../lib/format'
+import { countryLabel, countryOf } from '../lib/countries'
 import type { Job, StageId } from '../types/job'
 import { Icon, type IconName } from './ui/Icon'
 import { StatusMenu } from './StatusMenu'
@@ -56,6 +57,9 @@ export const JobCardView = forwardRef<HTMLDivElement, JobCardViewProps>(function
   const workspace = job.status === 'interviewing' ? (interviews.interviews.filter((i) => i.applicationId === job.id && i.status !== 'cancelled').sort((a, b) => b.createdAt - a.createdAt)[0] ?? null) : undefined
   const stage = STAGE_META[job.status]
   const date = formatRelativeDate(job.appliedDate, t, locale)
+  const country = countryOf(job)
+  // Location line: "Kuala Lumpur · Malaysia", without repeating the country when the location already names it.
+  const place = [job.location, country && !job.location.toLowerCase().includes(country.toLowerCase()) && !job.location.includes(countryLabel(country, 'zh')) ? countryLabel(country, lang) : ''].filter(Boolean).join(' · ')
 
   return (
     <div
@@ -105,9 +109,9 @@ export const JobCardView = forwardRef<HTMLDivElement, JobCardViewProps>(function
         </button>
       )}
 
-      {(job.location || job.salary || date || job.link) && (
+      {(place || job.salary || date || job.link) && (
         <div className="mt-3.5 flex flex-col gap-1.5 text-[12px] text-ink-2">
-          {job.location && <Meta icon="pin">{job.location}</Meta>}
+          {place && <Meta icon="pin">{place}</Meta>}
           {job.salary && <Meta icon="money">{job.salary}</Meta>}
           {(date || job.link) && (
             <div className="flex items-center justify-between gap-2">

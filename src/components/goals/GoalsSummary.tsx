@@ -5,7 +5,7 @@ import { Icon } from '../ui/Icon'
 import { GoalCard } from './GoalCard'
 
 /** Dashboard: up to three active goals, Focus first. Paused goals never appear here. */
-export function GoalsSummary({ goals, inputs, market, onOpen, onAdd, onViewAll }: { goals: CareerGoal[]; inputs: ProgressInputs; market: Market; onOpen: (id: string) => void; onAdd: () => void; onViewAll: () => void }) {
+export function GoalsSummary({ goals, inputs, market, onOpen, onAdd, onViewAll }: { goals: CareerGoal[]; inputs: ProgressInputs; market?: Market; onOpen: (id: string) => void; onAdd: () => void; onViewAll: () => void }) {
   const { t } = useI18n()
   const shown = dashboardGoals(goals, market, 3)
   return (

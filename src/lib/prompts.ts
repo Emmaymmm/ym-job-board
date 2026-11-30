@@ -88,7 +88,7 @@ export function analyzePrompt(req: AnalyzeRequest): string {
 
 export const PLAN_SYSTEM = `You are a job-search agent's planner. Turn the user's instruction into a structured plan: which market, target roles, locations, sources, role characteristics to look for or avoid, and related keywords worth proposing.
 
-Propose keywords that recruiters in that market actually use. For China, include Chinese titles alongside English ones where both are common (for example "AI Product" relates to AI产品经理, AI产品运营, AI解决方案, AI实施, Solutions Engineer, FDE); for Malaysia, use English titles. Do not translate word for word. Only propose keywords; the user decides which to use. Base everything on the instruction, the current strategy and the candidate profile — do not invent preferences.`
+Propose keywords that recruiters in that market actually use. For China, include Chinese titles alongside English ones where both are common (for example "AI Product" relates to AI产品经理, AI产品运营, AI解决方案, AI实施, Solutions Engineer, FDE); for International (outside mainland China), use English titles. Do not translate word for word. Only propose keywords; the user decides which to use. Base everything on the instruction, the current strategy and the candidate profile — do not invent preferences.`
 
 export function planPrompt(req: PlanRequest): string {
   const strategies = (Object.entries(req.strategy) as Array<[string, StrategyContext]>).map(
@@ -96,7 +96,7 @@ export function planPrompt(req: PlanRequest): string {
   )
   return [
     block('candidate_profile', req.profile),
-    `Current market: ${req.market === 'both' ? 'China and Malaysia' : MARKETS[req.market].label.en}`,
+    `Current market: ${req.market === 'both' ? 'China and International' : MARKETS[req.market].label.en}`,
     ...strategies,
     block('instruction', req.instruction),
     replyIn(req.language).replace('free-text fields', 'the summary and reasons'),
@@ -122,7 +122,7 @@ Make it specific: mention the role, and the one or two experiences from the cand
 
 const MESSAGE_STYLE: Record<RecruiterMessageRequest['market'], string> = {
   cn: 'This is a BOSS直聘 greeting (打招呼). Write it in Simplified Chinese, 2–4 sentences, under 120 characters, ending with a request to send a résumé or talk further.',
-  my: 'This is a LinkedIn message to a recruiter in Malaysia. Write it in English, under 90 words, ending with a request for a short call or the next step.',
+  my: 'This is a LinkedIn message to a recruiter outside mainland China (e.g. Malaysia, Singapore). Write it in English, under 90 words, ending with a request for a short call or the next step.',
 }
 
 export function messagePrompt(req: RecruiterMessageRequest): string {

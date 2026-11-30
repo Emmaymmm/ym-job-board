@@ -6,13 +6,13 @@ import { EVENT_META, eventTitle, isUpcoming, sortEvents } from '../lib/events'
 import { useMarket } from '../market/context'
 import { Icon } from './ui/Icon'
 
-/** Dashboard strip of the next events in the active market. */
+/** Dashboard strip of the next events, across every region. */
 /** `doneGoalIds`: milestones of completed or archived goals stay on the Calendar but aren't "upcoming". */
 export function UpcomingEvents({ onOpenCalendar, doneGoalIds = new Set<string>() }: { onOpenCalendar: () => void; doneGoalIds?: Set<string> }) {
   const { t, lang, locale } = useI18n()
   const { market } = useMarket()
   const { events, openEditor } = useCalendar()
-  const upcoming = useMemo(() => sortEvents(events.filter((e) => e.market === market && isUpcoming(e) && !doneGoalIds.has(e.goalId))).slice(0, 8), [events, market, doneGoalIds])
+  const upcoming = useMemo(() => sortEvents(events.filter((e) => isUpcoming(e) && !doneGoalIds.has(e.goalId))).slice(0, 8), [events, doneGoalIds])
 
   return (
     <section className="px-4 pb-7 sm:px-8" aria-labelledby="upcoming-title">

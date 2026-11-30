@@ -75,7 +75,7 @@ export function inferSource(url: string, name = ''): SourceKind {
   return 'other'
 }
 
-/** Chinese posting → Chinese résumé; English posting or Malaysia → English; mixed → user decides. */
+/** Chinese posting → Chinese résumé; English posting or outside China → English; mixed → user decides. */
 export function suggestResumeLanguage(market: Market, jd: string): ResumeLanguage {
   if (market === 'my') return 'en'
   const text = jd.replace(/\s+/g, '')

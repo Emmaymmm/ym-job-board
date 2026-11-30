@@ -11,14 +11,12 @@ import { useI18n } from '../i18n/context'
 import type { MessageKey } from '../i18n/en'
 import { useInterviews } from '../interview/context'
 import { isPast, needsReview, scheduleOf, type InterviewFilter } from '../lib/interviews'
-import { useMarket } from '../market/context'
 
 type Tab = 'history' | 'questions' | 'learnings'
 
 /** Interview history, the Question Bank and learnings across interviews. */
 export function InterviewsPage({ onBack }: { onBack: () => void }) {
   const { t, locale } = useI18n()
-  const { market } = useMarket()
   const { events } = useCalendar()
   const api = useInterviews()
   const [tab, setTab] = useState<Tab>(() => {
@@ -27,7 +25,6 @@ export function InterviewsPage({ onBack }: { onBack: () => void }) {
   })
   const [filter, setFilter] = useState<InterviewFilter>('upcoming')
   const rows = api.interviews
-    .filter((i) => i.market === market)
     .map((iv) => {
       const s = scheduleOf(iv, events)
       return { iv, s, past: isPast(s) }

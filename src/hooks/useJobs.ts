@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { parseJobs, STORAGE_KEY } from '../lib/storage'
 import { todayISO } from '../lib/format'
+import { inferCountry, regionOf } from '../lib/countries'
 import type { Job, JobInput, StageId } from '../types/job'
 import { usePersistentState } from './usePersistentState'
 
@@ -12,7 +13,11 @@ export function useJobs() {
   const addJobs = useCallback(
     (inputs: JobInput[]) => {
       const now = Date.now()
-      const created = inputs.map((input) => ({ ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now }))
+      const created = inputs.map((input) => {
+        // Every new job records its country (from its location when not given) and the region that follows from it.
+        const country = input.country ?? inferCountry(input.location)
+        return { ...input, country, market: regionOf(country, input.market), id: crypto.randomUUID(), createdAt: now, updatedAt: now }
+      })
       setJobs((prev) => [...created, ...prev])
       return created.map((j) => j.id)
     },

@@ -2,17 +2,15 @@ import { useCalendar } from '../../calendar/context'
 import { useI18n } from '../../i18n/context'
 import { useInterviews } from '../../interview/context'
 import { isPast, needsReview, scheduleOf } from '../../lib/interviews'
-import { useMarket } from '../../market/context'
 import { Icon } from '../ui/Icon'
 import { whenText } from './format'
 
 /** Dashboard: a compact line of upcoming interviews and ones that need a review. Hidden until there are interviews. */
 export function InterviewsSummary({ onViewAll }: { onViewAll: () => void }) {
   const { t, locale } = useI18n()
-  const { market } = useMarket()
   const { events } = useCalendar()
   const api = useInterviews()
-  const rows = api.interviews.filter((i) => i.market === market && i.status !== 'cancelled').map((iv) => ({ iv, s: scheduleOf(iv, events) }))
+  const rows = api.interviews.filter((i) => i.status !== 'cancelled').map((iv) => ({ iv, s: scheduleOf(iv, events) }))
   const upcoming = rows.filter(({ iv, s }) => !isPast(s) && iv.status !== 'completed' && iv.status !== 'reviewed').sort((a, b) => `${a.s.date || '9999'}${a.s.time}`.localeCompare(`${b.s.date || '9999'}${b.s.time}`))
   const review = rows.filter(({ iv, s }) => needsReview(iv, isPast(s)))
   if (!upcoming.length && !review.length) return null

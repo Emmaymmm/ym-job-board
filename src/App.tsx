@@ -10,13 +10,15 @@ import { Header, type Page } from './components/Header'
 import { JobModal } from './components/JobModal'
 import { ResumesSummary } from './components/ResumesSummary'
 import { Summary } from './components/Summary'
+import { CountryFilter } from './components/CountryFilter'
+import { countryOf, matchesCountry, parseCountryFilter } from './lib/countries'
 import { useJobs } from './hooks/useJobs'
 import { useI18n } from './i18n/context'
 import { useMarket } from './market/context'
 import { usePersistentState } from './hooks/usePersistentState'
 import { parseOpportunities } from './lib/opportunities'
 import { isProfileEmpty, parseProfile, profileToMarkdown } from './lib/profile'
-import { LEADS_KEY, OPPORTUNITIES_KEY, PROFILE_KEY, readKey, SCHEMA_VERSION, SCHEMA_VERSION_KEY, writeKey } from './lib/storage'
+import { BOARD_COUNTRY_KEY, LEADS_KEY, OPPORTUNITIES_KEY, PROFILE_KEY, readKey, SCHEMA_VERSION, SCHEMA_VERSION_KEY, writeKey } from './lib/storage'
 import { DiscoverPage } from './pages/DiscoverPage'
 import { ProfilePage, type CareerTab } from './pages/ProfilePage'
 import { StudioPage } from './pages/StudioPage'
@@ -71,8 +73,9 @@ export default function App() {
   /** null = closed; '' = new goal; otherwise the goal id. */
   const [goalSheet, setGoalSheet] = useState<string | null>(null)
   const [calendarFocus, setCalendarFocus] = useState<CalendarFocus | null>(null)
-  // Each market is tracked separately; the board only ever sees the active one.
-  const marketJobs = useMemo(() => jobs.filter((j) => j.market === market), [jobs, market])
+  // The board shows every country; a filter narrows it to one country, or to China / outside China.
+  const [countryFilter, setCountryFilter] = usePersistentState(BOARD_COUNTRY_KEY, parseCountryFilter)
+  const marketJobs = useMemo(() => jobs.filter((j) => matchesCountry(j, countryFilter)), [jobs, countryFilter])
   const [profile, setProfile] = usePersistentState(PROFILE_KEY, parseProfile)
   // Sprint 2: opportunities replace the old Discover "leads"; those are migrated on first read and the old key is kept.
   const [opportunities, setOpportunities] = usePersistentState(OPPORTUNITIES_KEY, loadOpportunities)
@@ -91,7 +94,7 @@ export default function App() {
 
   const profileMarkdown = useMemo(() => profileToMarkdown(profile), [profile])
   const profileEmpty = isProfileEmpty(profile)
-  const inboxCount = opportunities.filter((o) => o.state === 'new' && o.market === market && !o.applicationId).length
+  const inboxCount = opportunities.filter((o) => o.state === 'new' && !o.applicationId).length
 
   useEffect(() => {
     if (readKey(SCHEMA_VERSION_KEY) !== SCHEMA_VERSION) writeKey(SCHEMA_VERSION_KEY, SCHEMA_VERSION)
@@ -140,7 +143,7 @@ export default function App() {
   const visibleJobs = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase()
     if (!q) return marketJobs
-    return marketJobs.filter((j) => [j.company, j.role, j.location, j.notes, j.source].some((f) => f.toLowerCase().includes(q)))
+    return marketJobs.filter((j) => [j.company, j.role, j.location, countryOf(j), j.notes, j.source].some((f) => f.toLowerCase().includes(q)))
   }, [marketJobs, deferredQuery])
 
   const openCreate = useCallback((status: StageId = 'wishlist') => setModal({ mode: 'create', status }), [])
@@ -211,14 +214,14 @@ export default function App() {
       <main className="flex flex-1 flex-col">
         {page === 'board' && (
           <>
-            <Summary jobs={marketJobs} />
+            <Summary jobs={marketJobs} filter={countryFilter} />
             <ResumesSummary
               onViewAll={() => {
                 setCareerTab('resumes')
                 setPage('profile')
               }}
             />
-            <GoalsSummary goals={goalsApi.goals} inputs={progressInputs} market={market} onOpen={setGoalSheet} onAdd={() => setGoalSheet('')} onViewAll={() => setPage('goals')} />
+            <GoalsSummary goals={goalsApi.goals} inputs={progressInputs} onOpen={setGoalSheet} onAdd={() => setGoalSheet('')} onViewAll={() => setPage('goals')} />
             <UpcomingEvents onOpenCalendar={() => setPage('calendar')} doneGoalIds={doneGoalIds} />
             <InterviewsSummary onViewAll={() => setPage('interviews')} />
             {deferredQuery && (
@@ -226,6 +229,7 @@ export default function App() {
                 {t(visibleJobs.length === 1 ? 'board.result' : 'board.results', { n: visibleJobs.length, q: deferredQuery.trim() })}
               </p>
             )}
+            <CountryFilter jobs={jobs} value={countryFilter} onChange={setCountryFilter} />
             <Board jobs={visibleJobs} onAdd={openCreate} onOpen={openEdit} onMove={moveJob} />
           </>
         )}
