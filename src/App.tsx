@@ -22,6 +22,8 @@ import { BOARD_COUNTRY_KEY, LEADS_KEY, OPPORTUNITIES_KEY, PROFILE_KEY, readKey, 
 import { DiscoverPage } from './pages/DiscoverPage'
 import { ProfilePage, type CareerTab } from './pages/ProfilePage'
 import { StudioPage } from './pages/StudioPage'
+import { ForgePage } from './pages/ForgePage'
+import { canGoBackFromForge, openForge } from './lib/forge'
 import { GoalsPage } from './pages/GoalsPage'
 import { GoalSheet } from './components/goals/GoalSheet'
 import { GoalsSummary } from './components/goals/GoalsSummary'
@@ -49,6 +51,8 @@ const PAGES: readonly Page[] = ['board', 'discover', 'calendar', 'profile', 'goa
 /** "#discover" → discover; "#studio/<applicationId>" → studio; "#interview/<id>?s=practice" → an Interview Workspace. */
 const routeFromHash = (): { page: Page; studioId: string; interviewId: string } => {
   const h = location.hash.slice(1).split('?')[0]
+  // "#forge/<resumeId>?job=<applicationId>" opens the A4 résumé editor; the id rides in studioId.
+  if (h.startsWith('forge/') && h.length > 6) return { page: 'forge', studioId: decodeURIComponent(h.slice(6)), interviewId: '' }
   // "#resume/<id>" (from the Application Assistant) shows a résumé over the dashboard.
   if (h.startsWith('resume/')) return { page: 'board', studioId: '', interviewId: '' }
   if (h.startsWith('studio/') && h.length > 7) return { page: 'studio', studioId: decodeURIComponent(h.slice(7)), interviewId: '' }
@@ -114,7 +118,7 @@ export default function App() {
       setInterviewId(r.interviewId)
       setPreviewResumeId(resumeFromHash())
       // Opening an Interview Workspace from an application sheet replaces the sheet.
-      if (r.page === 'interview' || r.page === 'interviews') {
+      if (r.page === 'interview' || r.page === 'interviews' || r.page === 'forge') {
         setModal(null)
         window.scrollTo({ top: 0 })
       }
@@ -202,7 +206,14 @@ export default function App() {
         page={page}
         onPageChange={(p) => {
           setCalendarFocus(null)
-          setPage(p)
+          if (p !== 'forge') return setPage(p)
+          // Résumé tab: the A4 editor on the résumé edited most recently, or the library when there is none.
+          const latest = [...library.resumes].filter((r) => !r.archived).sort((a, b) => Math.max(b.updatedAt, b.forgeUpdatedAt ?? 0) - Math.max(a.updatedAt, a.forgeUpdatedAt ?? 0))[0]
+          if (latest) openForge(latest.id)
+          else {
+            setCareerTab('resumes')
+            setPage('profile')
+          }
         }}
         inboxCount={inboxCount}
         query={query}
@@ -266,6 +277,19 @@ export default function App() {
           <CalendarPage key={calendarFocus ? `${calendarFocus.jobId}|${calendarFocus.date}` : 'all'} focus={calendarFocus} onClearFocus={() => setCalendarFocus(null)} />
         )}
         {page === 'profile' && <ProfilePage profile={profile} onChange={setProfile} tab={careerTab} onTabChange={setCareerTab} profileMarkdown={profileMarkdown} />}
+        {page === 'forge' && (
+          <ForgePage
+            key={studioId}
+            resumeId={studioId}
+            jobs={jobs}
+            jobId={new URLSearchParams(location.hash.split('?')[1] ?? '').get('job') ?? ''}
+            onBack={() => {
+              if (canGoBackFromForge()) return history.back()
+              setCareerTab('resumes')
+              setPage('profile')
+            }}
+          />
+        )}
         {page === 'studio' && (
           <StudioPage
             key={studioId}

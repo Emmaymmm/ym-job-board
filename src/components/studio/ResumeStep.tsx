@@ -11,6 +11,7 @@ import { Button, Spinner } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { ResumeEditor } from '../resume/ResumeEditor'
 import { ResumePreview } from '../resume/ResumePreview'
+import { openForge } from '../../lib/forge'
 import type { StudioCtx } from './types'
 
 export function ResumeStep({ ctx }: { ctx: StudioCtx }) {
@@ -107,6 +108,9 @@ export function ResumeStep({ ctx }: { ctx: StudioCtx }) {
             </span>
             <Button icon="doc" onClick={() => setPreview(tailored)}>
               {t('re.preview')}
+            </Button>
+            <Button variant="primary" icon="doc" title={t('forge.openHint')} onClick={() => openForge(tailored.id, job.id)}>
+              {t('forge.open')}
             </Button>
           </div>
 

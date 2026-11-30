@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/context'
 import { Icon } from './ui/Icon'
 import { Segmented } from './ui/Segmented'
 
-export type Page = 'board' | 'discover' | 'calendar' | 'profile' | 'studio' | 'goals' | 'interviews' | 'interview'
+export type Page = 'board' | 'discover' | 'calendar' | 'profile' | 'studio' | 'goals' | 'interviews' | 'interview' | 'forge'
 
 interface HeaderProps {
   page: Page
@@ -23,6 +23,7 @@ export const Header = forwardRef<HTMLInputElement, HeaderProps>(function Header(
   const pages = [
     { value: 'board', label: t('nav.board'), icon: 'board' },
     { value: 'discover', label: t('nav.discover'), icon: 'sparkles', badge: inboxCount },
+    { value: 'forge', label: t('nav.resume'), icon: 'doc' },
     { value: 'calendar', label: t('nav.calendar'), icon: 'calendar' },
     { value: 'profile', label: t('nav.profile'), icon: 'person' },
   ] as const

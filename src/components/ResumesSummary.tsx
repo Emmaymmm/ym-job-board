@@ -4,6 +4,7 @@ import { errorText, useI18n } from '../i18n/context'
 import { downloadDocx, printResume } from '../lib/resumeExport'
 import type { ResumeVersion } from '../lib/resumes'
 import { ResumeSheet } from './resume/ResumeSheet'
+import { openForge } from '../lib/forge'
 import { Icon } from './ui/Icon'
 
 /** Dashboard strip of base résumés: open to edit, or download straight away. */
@@ -58,6 +59,9 @@ export function ResumesSummary({ onViewAll }: { onViewAll: () => void }) {
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <button type="button" onClick={() => setOpen(r.id)} className={action}>
                   {t('resumes.edit')}
+                </button>
+                <button type="button" title={t('forge.openHint')} onClick={() => openForge(r.id)} className="rounded-full bg-ink px-2.5 py-1 text-[12px] font-medium text-white transition-colors hover:bg-black">
+                  {t('forge.open')}
                 </button>
                 <button type="button" onClick={() => run(() => printResume(r))} className={action}>
                   PDF
