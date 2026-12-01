@@ -27,7 +27,7 @@ async function deepseek(key: string, system: string, user: string, lang: SearchR
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        model: 'deepseek-chat',
+        model: 'deepseek-flash',
         temperature: 0.2,
         response_format: { type: 'json_object' },
         messages: [
