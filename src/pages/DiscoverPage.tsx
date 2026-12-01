@@ -16,7 +16,7 @@ import { usePersistentState } from '../hooks/usePersistentState'
 import { errorText, useI18n } from '../i18n/context'
 import type { MessageKey } from '../i18n/en'
 import { agentFor, type AgentMode } from '../lib/agent'
-import { aiStatus, copyText, isManualAi, parseAgentJson } from '../lib/api'
+import { aiStatus, copyText, hasOwnSearch, isManualAi, parseAgentJson, searchOpportunities } from '../lib/api'
 import { feedbackForPrompt, learningProposals, parseFeedback, type FeedbackKind, type FeedbackTag } from '../lib/feedback'
 import { cn } from '../lib/format'
 import { enabledSources, MARKET_IDS, MARKETS, type Market, type SourceDef } from '../lib/markets'
@@ -167,7 +167,9 @@ export function DiscoverPage(props: DiscoverPageProps) {
       live = false
     }
   }, [])
-  const agent = agentFor(ai === 'claude' ? 'claude' : 'demo')
+  const baseAgent = agentFor(ai === 'claude' ? 'claude' : 'demo')
+  // With DeepSeek + Tavily keys saved, search always works (even without other AI set up).
+  const agent = hasOwnSearch() ? { ...baseAgent, search: searchOpportunities } : baseAgent
 
   const [detailId, setDetailId] = useState<string | null>(null)
   const [addMode, setAddMode] = useState<AddMode | null>(null)

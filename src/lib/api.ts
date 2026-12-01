@@ -68,6 +68,22 @@ export function browserAiKey(): string {
     return ''
   }
 }
+/** Keys for searching with your own accounts: DeepSeek (thinking) + Tavily (web search). */
+export const DEEPSEEK_KEY_STORAGE = 'ym-job-board:deepseek-key'
+export const TAVILY_KEY_STORAGE = 'ym-job-board:tavily-key'
+export function searchKeys(): { deepseek: string; tavily: string } {
+  try {
+    return { deepseek: localStorage.getItem(DEEPSEEK_KEY_STORAGE)?.trim() ?? '', tavily: localStorage.getItem(TAVILY_KEY_STORAGE)?.trim() ?? '' }
+  } catch {
+    return { deepseek: '', tavily: '' }
+  }
+}
+/** Both keys saved: job search runs with DeepSeek + Tavily, whatever the other AI settings. */
+export const hasOwnSearch = () => {
+  const k = searchKeys()
+  return !!(k.deepseek && k.tavily)
+}
+
 /** Built for a host with no AI server (GitHub Pages): AI runs in the browser with the saved key. */
 const STATIC_HOST = import.meta.env.VITE_STATIC === '1'
 
@@ -131,7 +147,13 @@ async function post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promi
   return parsed.data
 }
 
-export const searchOpportunities = (req: SearchRequest) => post('/api/ai/search', req, SearchResultSchema)
+export async function searchOpportunities(req: SearchRequest) {
+  if (hasOwnSearch()) {
+    const { runOwnSearch } = await import('../ai/ownSearch')
+    return runOwnSearch(req, searchKeys())
+  }
+  return post('/api/ai/search', req, SearchResultSchema)
+}
 export const analyzeFit = (req: AnalyzeRequest) => post('/api/ai/analyze', req, FitAnalysisSchema)
 export const interpretCommand = (req: PlanRequest) => post('/api/ai/plan', req, AgentPlanSchema)
 export const analyzeOpportunityRequest = (req: OpportunityAnalyzeRequest) => post('/api/ai/opportunity', req, OpportunityAnalysisSchema)
