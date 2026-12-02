@@ -233,6 +233,16 @@ Every field supports Insert / Edit / Skip / Show; a value you change becomes **E
 
 **Limitations** — custom dropdowns (e.g. Workday) are shown but chosen by you; ATS markup changes over time, so adapters may need updates; iframe-embedded forms work where the frame's host is permitted; Answer Library entries are single-language (shown for review, never translated, when the form's language differs); data is per browser profile.
 
+## Career Copilot — JD analysis in the side panel (v1.0 PoC)
+
+Paste a JD once in the extension side panel (**Analyse JD** in the header) → **Analyse** → a structured judgement appears in the panel: verdict (优先投 / 值得投 / 先确认再投 / 暂不投), fit /100 with confidence, strengths, gaps, items to verify, evidence with source labels, and a BOSS-style greeting for China roles. Follow-up questions replay the JD, profile and previous analysis. **Nothing is written to the Job Board** and no extension action is queued.
+
+**AI runs on your Claude plan, not an API key.** The local server (`npm run dev`) calls the official Claude Code CLI (`claude -p`) signed in with your Claude subscription. One-time setup on your computer: install Claude Code, run `claude`, then `/login` with your Claude account. Each run disables every built-in tool, MCP server, settings file, CLAUDE.md, skill and plugin (`--tools "" --safe-mode --setting-sources "" --strict-mcp-config`), runs in an empty temp folder and saves no session. `ANTHROPIC_API_KEY` is removed from the CLI's environment, and the server refuses to run when the CLI reports API-key, Bedrock, Vertex or Foundry auth. Optional: `COPILOT_CLAUDE_MODEL`, `COPILOT_CLAUDE_BIN`.
+
+Endpoints: `GET /api/copilot/status`, `POST /api/copilot/analyze`, `POST /api/copilot/chat` — accepted only from the extension or this app's own origin, JSON only; request bodies are never logged. Code: `src/lib/copilot.ts` (schema, prompt, profile text), `server/claudeCli.ts`, `server/copilot.ts`, `extension/src/panel/Copilot.tsx`. The analysis uses the Career Profile synced to the extension (confirmed facts, experience, education, skills, factual answers; no contact details).
+
+Test harness: `…/extension/harness/index.html?page=nojob&copilot=mock` shows a result labelled **MOCK**; without `copilot=mock` the harness calls the real local server.
+
 ## Calendar
 
 **Calendar** (month / week / agenda) tracks application deadlines, follow-ups, online assessments, recruiter calls, interviews, offer deadlines, networking events and career fairs. Events can link to an application, and are filtered by type and market (China / Malaysia / Both, defaulting to the header's market). The Dashboard shows an **Upcoming** strip; each application's sheet shows its next event, **Add Event** and **View in Calendar**. Events are stored in `localStorage`.

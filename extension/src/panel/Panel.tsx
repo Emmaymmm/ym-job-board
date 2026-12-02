@@ -3,6 +3,8 @@ import type { AutofillApplication, AutofillProfile, Lang, Market, PendingAction 
 import { matchApplication, urlKey, type MatchResult } from '../core/match'
 import type { Confidence, FieldView, PageSnapshot } from '../core/types'
 import type { AiClient, AiMode, ExtState, ExtStore, PageTransport, Settings } from './api'
+import { CopilotView } from './Copilot'
+import type { CopilotClient } from './copilotApi'
 import { translator, type PanelKey, type PanelT } from './i18n'
 
 const NO_LINKS: Record<string, string> = {}
@@ -32,7 +34,7 @@ function inferMarket(app: AutofillApplication | undefined, location: string): { 
   return { market: 'my', known: false }
 }
 
-export function Panel({ transport, store, ai }: { transport: PageTransport; store: ExtStore; ai: AiClient }) {
+export function Panel({ transport, store, ai, copilot }: { transport: PageTransport; store: ExtStore; ai: AiClient; copilot?: CopilotClient }) {
   const [st, setSt] = useState<ExtState | null>(null)
   const [snap, setSnap] = useState<PageSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -43,7 +45,7 @@ export function Panel({ transport, store, ai }: { transport: PageTransport; stor
   const [chosenApp, setChosenApp] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [drafting, setDrafting] = useState<string[]>([])
-  const [view, setView] = useState<'main' | 'review' | 'settings'>('main')
+  const [view, setView] = useState<'main' | 'review' | 'settings' | 'copilot'>('main')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
@@ -140,12 +142,14 @@ export function Panel({ transport, store, ai }: { transport: PageTransport; stor
     }
   }
 
-  if (!st || loading) return <Shell t={t} aiMode={aiMode} snap={null} onSettings={() => setView('settings')}><p className="text-[13px] text-ink-3">…</p></Shell>
+  // Career Copilot works on any page (JD pasted by hand) and never queues Board actions.
+  if (view === 'copilot' && copilot && st) return <CopilotView client={copilot} profile={st.profile} uiLang={uiLang} onClose={() => setView('main')} />
+  if (!st || loading) return <Shell t={t} aiMode={aiMode} snap={null} onSettings={() => setView('settings')} onCopilot={copilot ? () => setView('copilot') : undefined}><p className="text-[13px] text-ink-3">…</p></Shell>
   if (view === 'settings') return <SettingsView t={t} settings={st.settings} onChange={(s) => void store.update((x) => ({ ...x, settings: s }))} onClose={() => setView('main')} />
 
   if (perm && !perm.granted)
     return (
-      <Shell t={t} aiMode={aiMode} snap={null} onSettings={() => setView('settings')}>
+      <Shell t={t} aiMode={aiMode} snap={null} onSettings={() => setView('settings')} onCopilot={copilot ? () => setView('copilot') : undefined}>
         <Card>
           <p className="text-[14px] font-semibold text-ink">{t('permTitle')}</p>
           <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">{t('permBody', { origin: perm.origin })}</p>
@@ -161,7 +165,7 @@ export function Panel({ transport, store, ai }: { transport: PageTransport; stor
   const fillable = fields.filter((f) => f.confidence === 'confirmed' && f.suggestion && f.state === 'suggested' && !f.value.trim())
 
   return (
-    <Shell t={t} aiMode={aiMode} snap={snap} onSettings={() => setView('settings')}>
+    <Shell t={t} aiMode={aiMode} snap={snap} onSettings={() => setView('settings')} onCopilot={copilot ? () => setView('copilot') : undefined}>
       {!profile && (
         <Card>
           <p className="text-[13px] leading-relaxed text-ink-2">{t('noProfile')}</p>
@@ -289,7 +293,7 @@ export function Panel({ transport, store, ai }: { transport: PageTransport; stor
 
 const omit = <T,>(o: Record<string, T>, k: string) => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k))
 
-function Shell({ t, aiMode, snap, onSettings, children }: { t: PanelT; aiMode: AiMode; snap: PageSnapshot | null; onSettings: () => void; children: ReactNode }) {
+function Shell({ t, aiMode, snap, onSettings, onCopilot, children }: { t: PanelT; aiMode: AiMode; snap: PageSnapshot | null; onSettings: () => void; onCopilot?: () => void; children: ReactNode }) {
   const ats = snap?.hasForm ? (snap.adapter === 'generic' ? t('mode.generic') : snap.adapter[0].toUpperCase() + snap.adapter.slice(1)) : ''
   return (
     <div className="flex min-h-dvh flex-col gap-3 bg-[#f5f5f7] p-3 text-ink">
@@ -304,6 +308,11 @@ function Shell({ t, aiMode, snap, onSettings, children }: { t: PanelT; aiMode: A
             </span>
           </p>
         </div>
+        {onCopilot && (
+          <button type="button" onClick={onCopilot} data-testid="open-copilot" className="rounded-full bg-ink px-2.5 py-1 text-[12px] font-medium text-white">
+            {t('copilot')}
+          </button>
+        )}
         <button type="button" onClick={onSettings} className="rounded-full px-2 py-1 text-[12px] text-ink-2 hover:bg-black/[0.05]">
           {t('settings')}
         </button>

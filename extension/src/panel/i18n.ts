@@ -2,6 +2,7 @@ import type { Lang } from '../../../src/shared/autofill'
 
 const en = {
   title: 'Application Assistant',
+  copilot: 'Analyse JD',
   'mode.generic': 'Generic Form Mode',
   'ai.connected': 'Claude connected',
   'ai.demo': 'Demo mode — no API key',
@@ -148,6 +149,7 @@ export type PanelKey = keyof typeof en
 
 const zh: Record<PanelKey, string> = {
   title: '申请助手',
+  copilot: '分析 JD',
   'mode.generic': '通用表单模式',
   'ai.connected': '已连接 Claude',
   'ai.demo': '演示模式——没有 API Key',

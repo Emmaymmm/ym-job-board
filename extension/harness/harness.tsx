@@ -7,6 +7,8 @@ import { Panel } from '../src/panel/Panel'
 import type { PageAssistant } from '../src/core/assistant'
 import type { PageSnapshot } from '../src/core/types'
 import { harnessStore } from './store'
+import { httpCopilot, type CopilotClient } from '../src/panel/copilotApi'
+import { CopilotAnalysisSchema } from '../../src/lib/copilot'
 import '../src/panel/panel.css'
 
 const page = new URLSearchParams(location.search).get('page') ?? 'greenhouse'
@@ -68,8 +70,39 @@ const ai: AiClient =
         }
       : httpAi(() => location.origin)
 
+/** "&copilot=mock" = a canned result labelled MOCK (provider "mock"); default = the real local Copilot server. */
+const copilot: CopilotClient =
+  new URLSearchParams(location.search).get('copilot') === 'mock'
+    ? {
+        status: async () => ({ provider: 'claude-cli', ready: true, authMethod: 'mock' }),
+        analyze: async (req) => ({
+          requestId: req.requestId,
+          provider: 'mock',
+          model: 'mock',
+          durationMs: 0,
+          result: CopilotAnalysisSchema.parse({
+            recommendation: 'confirm_first',
+            oneLine: '[MOCK] Simulated result for UI testing.',
+            fitScore: 50,
+            confidence: 'low',
+            scoreBasis: '[MOCK]',
+            jdLimited: true,
+            extracted: { company: req.meta.company, role: req.meta.role, location: req.meta.location },
+            eligibility: [{ item: '[MOCK] Work authorisation', status: 'unknown', source: 'unverified', verifyQuestion: '[MOCK] Ask the recruiter.' }],
+            requirements: [],
+            strengths: ['[MOCK] strength'],
+            gaps: ['[MOCK] gap'],
+            unknowns: [],
+            opportunity: { growth: 'unknown', compensation: 'unknown', brand: 'unknown', lifestyle: 'unknown', decisiveUnknown: 'unknown' },
+            draft: { kind: 'none', language: 'en', text: '' },
+          }),
+        }),
+        chat: async (req) => ({ requestId: req.requestId, provider: 'mock', model: 'mock', durationMs: 0, reply: '[MOCK] Simulated follow-up reply.' }),
+      }
+    : httpCopilot(() => location.origin)
+
 createRoot(document.getElementById('panel')!).render(
   <StrictMode>
-    <Panel transport={harnessTransport()} store={harnessStore} ai={ai} />
+    <Panel transport={harnessTransport()} store={harnessStore} ai={ai} copilot={copilot} />
   </StrictMode>,
 )
