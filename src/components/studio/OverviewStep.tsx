@@ -1,3 +1,4 @@
+import { basesFor } from '../../lib/studioBases'
 import { useCalendar } from '../../calendar/context'
 import { whenLabel } from '../../calendar/format'
 import { useCareer } from '../../career/context'
@@ -24,9 +25,7 @@ export function OverviewStep({ ctx }: { ctx: StudioCtx }) {
   const { studio, setStudio, track, base, language, job } = ctx
   const analysis = studio.jdAnalysis
   const recTrack = analysis ? library.tracks.find((x) => x.id === analysis.suggestedTrackId) : undefined
-  const bases = library.resumes
-    .filter((r) => r.kind === 'base' && !r.archived && r.trackId === track?.id && r.language === language)
-    .sort((a, b) => b.version - a.version)
+  const bases = basesFor(library.resumes, track?.id, language)
   const langName = language === 'zh' ? t('d.lang.zh') : language === 'en' ? t('d.lang.en') : ''
   const upcoming = sortEvents(events.filter((e) => e.jobId === job.id && isUpcoming(e))).slice(0, 4)
   const syncDates = useJobDates()
