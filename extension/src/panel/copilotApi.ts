@@ -2,11 +2,14 @@ import type { z } from 'zod'
 import {
   CopilotAnalyzeResponseSchema,
   CopilotChatResponseSchema,
+  CopilotReassessResponseSchema,
   CopilotStatusSchema,
   type CopilotAnalyzeRequest,
   type CopilotAnalyzeResponse,
   type CopilotChatRequest,
   type CopilotChatResponse,
+  type CopilotReassessRequest,
+  type CopilotReassessResponse,
   type CopilotStatus,
 } from '../../../src/lib/copilot'
 
@@ -14,6 +17,7 @@ export interface CopilotClient {
   status: () => Promise<CopilotStatus | null>
   analyze: (req: CopilotAnalyzeRequest) => Promise<CopilotAnalyzeResponse>
   chat: (req: CopilotChatRequest) => Promise<CopilotChatResponse>
+  reassess: (req: CopilotReassessRequest) => Promise<CopilotReassessResponse>
 }
 
 export class CopilotRequestError extends Error {
@@ -53,5 +57,6 @@ export function httpCopilot(getUrl: () => string): CopilotClient {
     },
     analyze: (req) => post('/api/copilot/analyze', req, CopilotAnalyzeResponseSchema),
     chat: (req) => post('/api/copilot/chat', req, CopilotChatResponseSchema),
+    reassess: (req) => post('/api/copilot/reassess', req, CopilotReassessResponseSchema),
   }
 }

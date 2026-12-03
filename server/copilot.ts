@@ -10,16 +10,22 @@ import {
   CopilotAnalysisSchema,
   CopilotAnalyzeRequestSchema,
   CopilotChatRequestSchema,
+  CopilotReassessRequestSchema,
+  CopilotReassessResultSchema,
+  reassessUserPrompt,
   type CopilotAnalyzeResponse,
+  type CopilotReassessResponse,
   type CopilotChatResponse,
   type CopilotStatus,
 } from '../src/lib/copilot'
 import { assertSubscription, authStatus, CliError, runClaude, type AuthInfo, type CliOptions } from './claudeCli'
 
-const ANALYSIS_JSON_SCHEMA = (() => {
-  const { $schema: _ignored, ...rest } = z.toJSONSchema(CopilotAnalysisSchema) as Record<string, unknown>
+const jsonSchema = (schema: z.ZodType) => {
+  const { $schema: _ignored, ...rest } = z.toJSONSchema(schema) as Record<string, unknown>
   return rest
-})()
+}
+const ANALYSIS_JSON_SCHEMA = jsonSchema(CopilotAnalysisSchema)
+const REASSESS_JSON_SCHEMA = jsonSchema(CopilotReassessResultSchema)
 
 /**
  * Only the extension (chrome-extension://…) or this app's own pages may call Copilot,
@@ -86,6 +92,18 @@ export function createCopilot(opts: CliOptions = {}) {
         const result = CopilotAnalysisSchema.safeParse(run.structured)
         if (!result.success) throw new CopilotError(502, 'bad_output', 'Claude returned an analysis in an unexpected shape, so it was not shown. Try again.')
         return { requestId: req.requestId, provider: 'claude-cli', model: run.model, durationMs: run.durationMs, result: result.data }
+      })
+    },
+
+    /** A new version from the original JD + added context (+ the updated profile, if the user chose it). */
+    reassess: (body: unknown): Promise<CopilotReassessResponse> => {
+      const req = parse(CopilotReassessRequestSchema, body)
+      return guarded(async () => {
+        const run = await runClaude({ system: COPILOT_SYSTEM, prompt: reassessUserPrompt(req), jsonSchema: REASSESS_JSON_SCHEMA }, opts)
+        const parsed = CopilotReassessResultSchema.safeParse(run.structured)
+        if (!parsed.success) throw new CopilotError(502, 'bad_output', 'Claude returned a reassessment in an unexpected shape, so it was not used. The previous version is unchanged.')
+        const { changes, ...result } = parsed.data
+        return { requestId: req.requestId, provider: 'claude-cli', model: run.model, durationMs: run.durationMs, result, changes }
       })
     },
 

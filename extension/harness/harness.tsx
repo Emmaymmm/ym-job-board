@@ -99,6 +99,7 @@ const copilot: CopilotClient =
           }),
         }),
         chat: async (req) => ({ requestId: req.requestId, provider: 'mock', model: 'mock', durationMs: 0, reply: '[MOCK] Simulated follow-up reply.' }),
+        reassess: async (req) => ({ requestId: req.requestId, provider: 'mock', model: 'mock', durationMs: 0, result: { ...req.previous, oneLine: '[MOCK] Reassessed.' }, changes: [{ aspect: 'other', change: '[MOCK] Simulated change.', evidence: '[C1]' }] }),
       }
     : httpCopilot(() => location.origin)
 

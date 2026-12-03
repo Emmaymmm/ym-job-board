@@ -1,10 +1,10 @@
 // Career Copilot (v1.0 PoC): paste a JD once → Analyse → the judgement shows here,
 // then follow-up questions. Nothing here writes to the Job Board or queues an action.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { profileText, scoreBand, type CopilotAnalysis, type CopilotMeta, type CopilotStatus, type Recommendation } from '../../../src/lib/copilot'
+import { CONTEXT_KINDS, profileText, scoreBand, type ContextItem, type CopilotAnalysis, type CopilotMeta, type CopilotStatus, type Recommendation } from '../../../src/lib/copilot'
 import type { AutofillProfile, Lang } from '../../../src/shared/autofill'
 import type { CopilotClient } from './copilotApi'
-import { appendChat, EMPTY_META, latest, newRecord, recordTitle, type AnalysisVersion, type CopilotRecord, type CopilotState, type CopilotStore } from './copilotStore'
+import { addContext, addVersion, appendChat, EMPTY_META, latest, newRecord, pendingContext, recordTitle, removeContext, usedContextIds, type AnalysisVersion, type CopilotRecord, type CopilotState, type CopilotStore } from './copilotStore'
 
 const cn = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ')
 
@@ -78,6 +78,36 @@ const S = {
     'src.unverified': 'Unverified',
     notSaved: 'Analysis only — kept in Copilot history on this browser, not saved to your Job Board.',
     history: 'History',
+    versions: 'Versions',
+    olderVersion: 'Viewing an earlier version',
+    outdated: 'This analysis may be outdated',
+    outdatedContext: '{n} new context item(s) since this version',
+    outdatedProfile: 'your Career Profile changed',
+    includeProfile: 'Include my updated Career Profile',
+    reassess: 'Reassess',
+    reassessing: 'Reassessing… usually 20–60 s',
+    addContext: 'Add context',
+    contextScope: 'Bound to this job only — your Career Profile is not changed.',
+    ctxKind: 'Type',
+    ctxSource: 'From (optional)',
+    ctxPlaceholder: 'Paste an HR reply, salary details, a JD revision or evidence about you…',
+    ctxAdd: 'Add',
+    ctxUsed: 'used in v{v}',
+    ctxPending: 'not yet assessed',
+    remove: 'Remove',
+    'ctx.hr_reply': 'HR reply',
+    'ctx.salary': 'Salary / package',
+    'ctx.jd_update': 'JD revision',
+    'ctx.evidence': 'My evidence',
+    'ctx.other': 'Other',
+    'src.context': 'Added context',
+    changesTitle: 'What changed',
+    verdictSame: 'Verdict unchanged ({v})',
+    verdictChanged: 'Verdict {a} → {b}',
+    scoreChange: 'Fit {a} → {b} ({d})',
+    basedOn: 'Based on: {list}',
+    updatedProfile: 'updated profile',
+    noChanges: 'No material change.',
     historyEmpty: 'No analyses yet. Paste a JD under New Analysis.',
     untitled: 'Untitled role',
     turns: '{n} follow-ups',
@@ -162,6 +192,36 @@ const S = {
     'src.unverified': '待核实',
     notSaved: '仅分析——保存在本浏览器的 Copilot 历史中，没有写入 Job Board。',
     history: '历史',
+    versions: '版本',
+    olderVersion: '正在查看早期版本',
+    outdated: '这次分析可能已过期',
+    outdatedContext: '此版本之后新增 {n} 条补充材料',
+    outdatedProfile: '你的求职资料有更新',
+    includeProfile: '纳入更新后的求职资料',
+    reassess: '重新评估',
+    reassessing: '正在重新评估……通常 20–60 秒',
+    addContext: '补充材料',
+    contextScope: '只绑定这个岗位，不会修改你的求职资料。',
+    ctxKind: '类型',
+    ctxSource: '来源（可选）',
+    ctxPlaceholder: '粘贴 HR 回复、薪资信息、JD 修订或关于你的补充证据……',
+    ctxAdd: '添加',
+    ctxUsed: '已用于 v{v}',
+    ctxPending: '尚未评估',
+    remove: '删除',
+    'ctx.hr_reply': 'HR 回复',
+    'ctx.salary': '薪资 / 待遇',
+    'ctx.jd_update': 'JD 修订',
+    'ctx.evidence': '个人证据',
+    'ctx.other': '其他',
+    'src.context': '补充材料',
+    changesTitle: '变化',
+    verdictSame: '结论不变（{v}）',
+    verdictChanged: '结论 {a} → {b}',
+    scoreChange: '匹配 {a} → {b}（{d}）',
+    basedOn: '依据：{list}',
+    updatedProfile: '更新后的资料',
+    noChanges: '没有实质变化。',
     historyEmpty: '还没有分析记录。在「新分析」里粘贴 JD 即可。',
     untitled: '未命名岗位',
     turns: '{n} 轮追问',
@@ -361,6 +421,7 @@ function HistoryList({ s, records, onOpen }: { s: T; records: CopilotRecord[]; o
               </p>
             </div>
             <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11.5px] font-semibold', REC_STYLE[v.result.recommendation])}>{s(`rec.${v.result.recommendation}`)}</span>
+            {r.versions.length > 1 && <span className="shrink-0 rounded-full bg-black/[0.05] px-1.5 py-0.5 text-[11px] text-ink-3">v{r.versions.length}</span>}
             <span className="w-9 shrink-0 text-right text-[12px] font-semibold text-ink-2">{v.result.fitScore}</span>
           </button>
         )
@@ -374,6 +435,12 @@ function RecordView({ s, rec, client, profile, save, onBack }: { s: T; rec: Copi
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
   const [showJd, setShowJd] = useState(false)
+  const [viewing, setViewing] = useState<number | null>(null)
+  const [ctxKind, setCtxKind] = useState<ContextItem['kind']>('hr_reply')
+  const [ctxText, setCtxText] = useState('')
+  const [ctxSource, setCtxSource] = useState('')
+  const [includeProfile, setIncludeProfile] = useState(false)
+  const [reassessing, setReassessing] = useState(false)
   const live = useRef(true)
   useEffect(() => {
     live.current = true
@@ -382,6 +449,13 @@ function RecordView({ s, rec, client, profile, save, onBack }: { s: T; rec: Copi
     }
   }, [])
   const v = latest(rec)
+  const idx = viewing ?? rec.versions.length - 1
+  const shown = rec.versions[idx]
+  const prev = idx > 0 ? rec.versions[idx - 1] : null
+  const pending = pendingContext(rec)
+  const used = usedContextIds(rec)
+  const profileChanged = !!profile && profile.profileVersion !== rec.profileVersion
+  const outdated = pending.length > 0 || profileChanged
 
   const ask = async () => {
     const q = question.trim()
@@ -402,6 +476,39 @@ function RecordView({ s, rec, client, profile, save, onBack }: { s: T; rec: Copi
     }
   }
 
+  const addCtx = async () => {
+    if (!ctxText.trim()) return
+    await save((x) => addContext(x, rec.id, { id: crypto.randomUUID(), at: Date.now(), kind: ctxKind, text: ctxText.trim().slice(0, 8000), source: ctxSource.trim().slice(0, 300) }))
+    if (live.current) {
+      setCtxText('')
+      setCtxSource('')
+    }
+  }
+
+  const reassess = async () => {
+    if (reassessing) return
+    const withProfile = profileChanged && includeProfile
+    const prof = withProfile && profile ? { text: profileText(profile), version: profile.profileVersion } : null
+    const trigger = { contextIds: pending.map((c) => c.id), profileIncluded: withProfile }
+    const id = crypto.randomUUID()
+    setReassessing(true)
+    setError('')
+    try {
+      const res = await client.reassess({ requestId: id, jd: rec.jd, meta: rec.meta, profile: prof?.text ?? rec.profile, language: rec.language, previous: v.result, context: rec.context, newContextIds: trigger.contextIds, profileUpdated: withProfile })
+      if (res.requestId !== id) throw new Error('Mismatched response')
+      await save((x) => addVersion(x, rec.id, res, trigger, prof))
+      if (live.current) {
+        setViewing(null)
+        setIncludeProfile(false)
+      }
+    } catch (e) {
+      // The latest successful version stays in place.
+      if (live.current) setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      if (live.current) setReassessing(false)
+    }
+  }
+
   const details = [rec.meta.company, rec.meta.role, rec.meta.location, rec.meta.source, rec.meta.link].filter((x) => x.trim())
   return (
     <>
@@ -409,10 +516,88 @@ function RecordView({ s, rec, client, profile, save, onBack }: { s: T; rec: Copi
         <button type="button" onClick={onBack} className="text-[12px] font-medium text-[#0071e3] hover:underline" data-testid="copilot-back-history">
           ← {s('history')}
         </button>
-        <span className="text-[11.5px] text-ink-3">{s('analysedOn', { when: fmtDate(v.at, rec.language) })}</span>
+        <span className="text-[11.5px] text-ink-3">{s('analysedOn', { when: fmtDate(shown.at, rec.language) })}</span>
       </div>
-      {profile && profile.profileVersion !== rec.profileVersion && <p className="px-1 text-[11.5px] text-[#80601c]">{s('profileChanged')}</p>}
-      <Result s={s} run={v} />
+
+      {rec.versions.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1 px-1 text-[12px]" data-testid="copilot-versions">
+          <span className="mr-1 text-ink-3">{s('versions')}</span>
+          {rec.versions.map((x, i) => (
+            <button key={x.id} type="button" onClick={() => setViewing(i === rec.versions.length - 1 ? null : i)} className={cn('rounded-full px-2 py-0.5 font-medium', i === idx ? 'bg-ink text-white' : 'bg-black/[0.05] text-ink-2')}>
+              v{i + 1}
+            </button>
+          ))}
+          {idx !== rec.versions.length - 1 && <span className="ml-1 text-[11.5px] text-[#80601c]">{s('olderVersion')}</span>}
+        </div>
+      )}
+
+      {outdated && idx === rec.versions.length - 1 && (
+        <div className="rounded-2xl bg-[#fbf1dc] p-3 text-[12.5px] text-[#80601c]" data-testid="copilot-outdated">
+          <p className="font-semibold">{s('outdated')}</p>
+          <p className="mt-0.5">
+            {[pending.length > 0 && s('outdatedContext', { n: pending.length }), profileChanged && s('outdatedProfile')].filter(Boolean).join(' · ')}
+          </p>
+          {profileChanged && (
+            <label className="mt-2 flex items-center gap-2">
+              <input type="checkbox" checked={includeProfile} onChange={(e) => setIncludeProfile(e.target.checked)} data-testid="copilot-include-profile" />
+              {s('includeProfile')}
+            </label>
+          )}
+          <div className="mt-2 flex items-center gap-2">
+            <Btn primary disabled={reassessing || (pending.length === 0 && !includeProfile)} onClick={() => void reassess()} testId="copilot-reassess">
+              {s('reassess')}
+            </Btn>
+            {reassessing && <span className="text-[12px]">{s('reassessing')}</span>}
+          </div>
+        </div>
+      )}
+
+      {shown.trigger && prev && <ChangesCard s={s} prev={prev} cur={shown} context={rec.context} />}
+
+      <Result s={s} run={shown} />
+
+      <Card>
+        <p className="text-[12.5px] font-medium text-ink-2">{s('addContext')}</p>
+        <p className="mt-0.5 text-[11.5px] text-ink-3">{s('contextScope')}</p>
+        {rec.context.length > 0 && (
+          <div className="mt-2 space-y-1.5" data-testid="copilot-context-list">
+            {rec.context.map((c, i) => (
+              <div key={c.id} className="rounded-xl bg-[#f5f5f7] p-2 text-[12px] leading-relaxed">
+                <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-ink-3">
+                  <b className="text-ink-2">C{i + 1}</b>
+                  {s(`ctx.${c.kind}`)} · {fmtDate(c.at, rec.language)}
+                  {c.source && ` · ${c.source}`}
+                  <span className={cn('rounded-full px-1.5', used.has(c.id) ? 'bg-black/[0.05]' : 'bg-[#fbf1dc] text-[#80601c]')}>{used.has(c.id) ? s('ctxUsed', { v: rec.versions.findIndex((x) => x.trigger?.contextIds.includes(c.id)) + 1 }) : s('ctxPending')}</span>
+                  {!used.has(c.id) && (
+                    <button type="button" className="ml-auto text-[#a2524b] hover:underline" onClick={() => void save((x) => removeContext(x, rec.id, c.id))}>
+                      {s('remove')}
+                    </button>
+                  )}
+                </p>
+                <p className="mt-0.5 whitespace-pre-wrap">{c.text}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <label className="block text-[11.5px] text-ink-3">
+            {s('ctxKind')}
+            <select value={ctxKind} onChange={(e) => setCtxKind(e.target.value as ContextItem['kind'])} data-testid="copilot-ctx-kind" className="mt-0.5 h-8 w-full rounded-lg bg-[#f5f5f7] px-2 text-[12.5px] text-ink outline-none">
+              {CONTEXT_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {s(`ctx.${k}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Input label={s('ctxSource')} value={ctxSource} onChange={setCtxSource} testId="copilot-ctx-source" />
+        </div>
+        <textarea data-testid="copilot-ctx-text" value={ctxText} onChange={(e) => setCtxText(e.target.value)} placeholder={s('ctxPlaceholder')} rows={3} className="mt-2 w-full resize-y rounded-xl bg-[#f5f5f7] p-2 text-[12.5px] outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+        <Btn disabled={!ctxText.trim()} onClick={() => void addCtx()} testId="copilot-ctx-add">
+          {s('ctxAdd')}
+        </Btn>
+      </Card>
+
       <Card>
         <button type="button" onClick={() => setShowJd((x) => !x)} className="text-[12px] font-medium text-[#0071e3] hover:underline" data-testid="copilot-show-jd">
           {showJd ? s('hideJd') : s('showJd')}
@@ -439,9 +624,45 @@ function RecordView({ s, rec, client, profile, save, onBack }: { s: T; rec: Copi
             {asking ? s('asking') : s('send')}
           </Btn>
         </div>
-        {error && <p className="mt-2 text-[12.5px] text-[#a2524b]">{error}</p>}
       </Card>
+      {error && (
+        <p className="px-1 text-[12.5px] text-[#a2524b]" data-testid="copilot-record-error">
+          {error}
+        </p>
+      )}
     </>
+  )
+}
+
+/** Verdict and score changes are computed here; the listed reasons come from the reassessment. */
+function ChangesCard({ s, prev, cur, context }: { s: T; prev: AnalysisVersion; cur: AnalysisVersion; context: ContextItem[] }) {
+  const a = prev.result
+  const b = cur.result
+  const delta = b.fitScore - a.fitScore
+  const based = [...(cur.trigger?.contextIds ?? []).map((id) => `C${context.findIndex((c) => c.id === id) + 1}`).filter((x) => x !== 'C0'), ...(cur.trigger?.profileIncluded ? [s('updatedProfile')] : [])]
+  return (
+    <Card>
+      <div data-testid="copilot-changes">
+        <p className="text-[11.5px] font-medium tracking-wide text-ink-3 uppercase">{s('changesTitle')}</p>
+        <p className="mt-1 text-[12.5px]">
+          {a.recommendation === b.recommendation ? s('verdictSame', { v: s(`rec.${b.recommendation}`) }) : s('verdictChanged', { a: s(`rec.${a.recommendation}`), b: s(`rec.${b.recommendation}`) })}
+          {' · '}
+          {s('scoreChange', { a: a.fitScore, b: b.fitScore, d: delta > 0 ? `+${delta}` : String(delta) })}
+        </p>
+        {based.length > 0 && <p className="mt-0.5 text-[11.5px] text-ink-3">{s('basedOn', { list: based.join(', ') })}</p>}
+        {cur.changes.length > 0 ? (
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[12.5px] leading-relaxed">
+            {cur.changes.map((c, i) => (
+              <li key={i}>
+                {c.change} <span className="rounded-full bg-black/[0.05] px-1.5 py-px text-[10.5px] text-ink-3">{c.evidence}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1 text-[12px] text-ink-3">{s('noChanges')}</p>
+        )}
+      </div>
+    </Card>
   )
 }
 
@@ -545,7 +766,7 @@ function Result({ s, run }: { s: T; run: Pick<AnalysisVersion, 'provider' | 'mod
   )
 }
 
-function Src({ s, v }: { s: (k: Key) => string; v: 'jd' | 'profile' | 'inferred' | 'unverified' }) {
+function Src({ s, v }: { s: (k: Key) => string; v: 'jd' | 'profile' | 'context' | 'inferred' | 'unverified' }) {
   return <span className="rounded-full bg-black/[0.05] px-1.5 py-px text-[10.5px] text-ink-3">{s(`src.${v}`)}</span>
 }
 
@@ -584,11 +805,11 @@ function Btn({ children, onClick, primary, disabled, testId }: { children: React
   )
 }
 
-function Input({ label, value, onChange, disabled }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean }) {
+function Input({ label, value, onChange, disabled, testId }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; testId?: string }) {
   return (
     <label className="block text-[11.5px] text-ink-3">
       {label}
-      <input value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className="mt-0.5 h-8 w-full rounded-lg bg-[#f5f5f7] px-2 text-[12.5px] text-ink outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+      <input value={value} disabled={disabled} data-testid={testId} onChange={(e) => onChange(e.target.value)} className="mt-0.5 h-8 w-full rounded-lg bg-[#f5f5f7] px-2 text-[12.5px] text-ink outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
     </label>
   )
 }

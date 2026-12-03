@@ -10,7 +10,7 @@ import { allowedOrigin, CopilotError, createCopilot } from './copilot'
 const routes = createRoutes(() => new Anthropic())
 // Career Copilot: the user's Claude plan through the official CLI — no API key.
 const copilot = createCopilot()
-const COPILOT_POST: Record<string, (body: unknown) => Promise<unknown>> = { '/api/copilot/analyze': copilot.analyze, '/api/copilot/chat': copilot.chat }
+const COPILOT_POST: Record<string, (body: unknown) => Promise<unknown>> = { '/api/copilot/analyze': copilot.analyze, '/api/copilot/chat': copilot.chat, '/api/copilot/reassess': copilot.reassess }
 
 function readJson(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
