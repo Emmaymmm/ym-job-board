@@ -250,7 +250,7 @@ const REC_STYLE: Record<Recommendation, string> = {
 type T = (k: Key, vars?: Record<string, string | number>) => string
 type Tab = 'new' | 'history'
 
-export function CopilotView({ client, store, profile, uiLang, onClose }: { client: CopilotClient; store: CopilotStore; profile: AutofillProfile | null; uiLang: Lang; onClose: () => void }) {
+export function CopilotView({ client, store, profile, uiLang, onLang, onClose }: { client: CopilotClient; store: CopilotStore; profile: AutofillProfile | null; uiLang: Lang; onLang: (l: Lang) => void; onClose: () => void }) {
   const s: T = (k, vars) => {
     let out: string = S[uiLang][k] ?? S.en[k]
     if (vars) for (const [n, v] of Object.entries(vars)) out = out.replaceAll(`{${n}}`, String(v))
@@ -342,6 +342,14 @@ export function CopilotView({ client, store, profile, uiLang, onClose }: { clien
             <span className={cn('size-1.5 rounded-full', status?.ready ? 'bg-ink' : 'bg-ink-3/50')} />
             {s(statusKey)}
           </p>
+        </div>
+        {/* Same setting as the panel's Settings → Language; also the language analyses are written in. */}
+        <div className="flex rounded-full bg-black/[0.05] p-0.5 text-[11.5px] font-medium" data-testid="copilot-lang">
+          {(['zh', 'en'] as const).map((l) => (
+            <button key={l} type="button" onClick={() => onLang(l)} className={cn('rounded-full px-2 py-0.5', uiLang === l ? 'bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]' : 'text-ink-3')}>
+              {l === 'zh' ? '中' : 'EN'}
+            </button>
+          ))}
         </div>
         <button type="button" onClick={onClose} className="rounded-full px-2 py-1 text-[12px] text-ink-2 hover:bg-black/[0.05]">
           {s('back')}

@@ -60,7 +60,8 @@ export function Panel({ transport, store, ai, copilot }: { transport: PageTransp
 
   const profile = st?.profile ?? null
   const settings = st?.settings
-  const uiLang: Lang = settings?.language && settings.language !== 'auto' ? settings.language : (profile?.appLanguage ?? 'en')
+  // No explicit choice and no synced profile → follow the browser's language.
+  const uiLang: Lang = settings?.language && settings.language !== 'auto' ? settings.language : (profile?.appLanguage ?? (navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'))
   const t = translator(uiLang)
 
   const links = st?.links ?? NO_LINKS
@@ -144,7 +145,7 @@ export function Panel({ transport, store, ai, copilot }: { transport: PageTransp
   }
 
   // Career Copilot works on any page (JD pasted by hand) and never queues Board actions.
-  if (view === 'copilot' && copilot && st) return <CopilotView client={copilot.client} store={copilot.store} profile={st.profile} uiLang={uiLang} onClose={() => setView('main')} />
+  if (view === 'copilot' && copilot && st) return <CopilotView client={copilot.client} store={copilot.store} profile={st.profile} uiLang={uiLang} onLang={(l) => void store.update((x) => ({ ...x, settings: { ...x.settings, language: l } })).then(setSt)} onClose={() => setView('main')} />
   if (!st || loading) return <Shell t={t} aiMode={aiMode} snap={null} onSettings={() => setView('settings')} onCopilot={copilot ? () => setView('copilot') : undefined}><p className="text-[13px] text-ink-3">…</p></Shell>
   if (view === 'settings') return <SettingsView t={t} settings={st.settings} onChange={(s) => void store.update((x) => ({ ...x, settings: s }))} onClose={() => setView('main')} />
 
