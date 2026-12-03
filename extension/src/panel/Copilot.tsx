@@ -1,9 +1,10 @@
 // Career Copilot (v1.0 PoC): paste a JD once → Analyse → the judgement shows here,
 // then follow-up questions. Nothing here writes to the Job Board or queues an action.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { profileText, scoreBand, type ChatTurn, type CopilotAnalysis, type CopilotAnalyzeResponse, type CopilotMeta, type CopilotStatus, type Recommendation } from '../../../src/lib/copilot'
+import { profileText, scoreBand, type CopilotAnalysis, type CopilotMeta, type CopilotStatus, type Recommendation } from '../../../src/lib/copilot'
 import type { AutofillProfile, Lang } from '../../../src/shared/autofill'
 import type { CopilotClient } from './copilotApi'
+import { appendChat, EMPTY_META, latest, newRecord, recordTitle, type AnalysisVersion, type CopilotRecord, type CopilotState, type CopilotStore } from './copilotStore'
 
 const cn = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ')
 
@@ -75,7 +76,15 @@ const S = {
     'src.profile': 'Profile',
     'src.inferred': 'Inferred',
     'src.unverified': 'Unverified',
-    notSaved: 'Analysis only — nothing was saved to your Job Board.',
+    notSaved: 'Analysis only — kept in Copilot history on this browser, not saved to your Job Board.',
+    history: 'History',
+    historyEmpty: 'No analyses yet. Paste a JD under New Analysis.',
+    untitled: 'Untitled role',
+    turns: '{n} follow-ups',
+    analysedOn: 'Analysed {when}',
+    profileChanged: 'Your Career Profile changed after this analysis. Reassess (coming next) will use the update.',
+    showJd: 'Show original JD',
+    hideJd: 'Hide original JD',
     via: '{model} · {s} s · Claude Code CLI (your Claude plan)',
     mock: 'MOCK — simulated test result, not a real AI analysis',
     ask: 'Ask a follow-up…',
@@ -151,7 +160,15 @@ const S = {
     'src.profile': '已确认',
     'src.inferred': 'AI 推断',
     'src.unverified': '待核实',
-    notSaved: '仅分析——没有写入 Job Board。',
+    notSaved: '仅分析——保存在本浏览器的 Copilot 历史中，没有写入 Job Board。',
+    history: '历史',
+    historyEmpty: '还没有分析记录。在「新分析」里粘贴 JD 即可。',
+    untitled: '未命名岗位',
+    turns: '{n} 轮追问',
+    analysedOn: '分析于 {when}',
+    profileChanged: '这次分析之后你的求职资料有更新。下一步的 Reassess 会纳入更新。',
+    showJd: '查看原 JD',
+    hideJd: '收起原 JD',
     via: '{model} · {s} 秒 · Claude Code CLI（你的 Claude 订阅）',
     mock: 'MOCK——模拟测试结果，不是真实 AI 分析',
     ask: '继续追问……',
@@ -163,7 +180,6 @@ const S = {
 } as const
 type Key = keyof (typeof S)['en']
 
-const EMPTY_META: CopilotMeta = { company: '', role: '', location: '', source: '', link: '' }
 const REC_STYLE: Record<Recommendation, string> = {
   apply_first: 'bg-[#e3f3e6] text-[#2f6b3a]',
   worth_applying: 'bg-[#e6f0fb] text-[#285a8c]',
@@ -171,30 +187,48 @@ const REC_STYLE: Record<Recommendation, string> = {
   skip: 'bg-[#f6e4e2] text-[#8c3f37]',
 }
 
-export function CopilotView({ client, profile, uiLang, onClose }: { client: CopilotClient; profile: AutofillProfile | null; uiLang: Lang; onClose: () => void }) {
-  const s = (k: Key, vars?: Record<string, string | number>) => {
+type T = (k: Key, vars?: Record<string, string | number>) => string
+type Tab = 'new' | 'history'
+
+export function CopilotView({ client, store, profile, uiLang, onClose }: { client: CopilotClient; store: CopilotStore; profile: AutofillProfile | null; uiLang: Lang; onClose: () => void }) {
+  const s: T = (k, vars) => {
     let out: string = S[uiLang][k] ?? S.en[k]
     if (vars) for (const [n, v] of Object.entries(vars)) out = out.replaceAll(`{${n}}`, String(v))
     return out
   }
   const [status, setStatus] = useState<CopilotStatus | null | undefined>(undefined)
+  const [state, setState] = useState<CopilotState | null>(null)
+  const [tab, setTab] = useState<Tab>('new')
+  const [openId, setOpenId] = useState<string | null>(null)
   const [jd, setJd] = useState('')
   const [meta, setMeta] = useState<CopilotMeta>(EMPTY_META)
   const [showDetails, setShowDetails] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [hint, setHint] = useState('')
-  const [run, setRun] = useState<CopilotAnalyzeResponse | null>(null)
-  const [submitted, setSubmitted] = useState<{ jd: string; meta: CopilotMeta; profile: string; language: Lang } | null>(null)
-  const [chat, setChat] = useState<ChatTurn[]>([])
-  const [question, setQuestion] = useState('')
-  const [asking, setAsking] = useState(false)
-  // The analysis a response belongs to; late responses for another one are dropped.
+  // The analysis request the New Analysis screen is waiting for; others are saved but never shown here.
   const current = useRef('')
 
   useEffect(() => {
     void client.status().then(setStatus)
   }, [client])
+  useEffect(() => {
+    void store.get().then((st) => {
+      setState(st)
+      setJd(st.draft.jd)
+      setMeta(st.draft.meta)
+      if (st.draft.meta.company || st.draft.meta.role || st.draft.meta.location || st.draft.meta.source || st.draft.meta.link) setShowDetails(true)
+    })
+  }, [store])
+
+  // Keep the unsent input when the panel closes.
+  useEffect(() => {
+    if (!state) return
+    const h = setTimeout(() => void store.update((x) => ({ ...x, draft: { jd, meta } })), 400)
+    return () => clearTimeout(h)
+  }, [jd, meta, state, store])
+
+  const save = async (fn: (x: CopilotState) => CopilotState) => setState(await store.update(fn))
 
   const statusKey: Key = status === undefined ? 'st.other' : status === null ? 'st.unavailable' : status.ready ? 'st.ready' : (`st.${status.code}` as Key) in S.en ? (`st.${status.code}` as Key) : 'st.other'
 
@@ -203,15 +237,23 @@ export function CopilotView({ client, profile, uiLang, onClose }: { client: Copi
     if (!jd.trim()) return setHint(s('empty'))
     const id = crypto.randomUUID()
     current.current = id
-    const req = { jd, meta, profile: profileText(profile), language: uiLang }
+    const input = { jd, meta, language: uiLang, profile: profileText(profile), profileVersion: profile?.profileVersion ?? '' }
     setBusy(true)
     setError('')
     try {
-      const res = await client.analyze({ requestId: id, ...req })
-      if (current.current !== id || res.requestId !== id) return
-      setRun(res)
-      setSubmitted(req)
-      setChat([])
+      const res = await client.analyze({ requestId: id, jd: input.jd, meta: input.meta, profile: input.profile, language: input.language })
+      if (res.requestId !== id) throw new Error('Mismatched response')
+      const rec = newRecord({ ...input, run: res })
+      const mine = current.current === id
+      // A finished analysis always lands in History; only the screen still waiting for it opens it.
+      await save((x) => ({ ...x, records: [rec, ...x.records], draft: mine ? { jd: '', meta: EMPTY_META } : x.draft }))
+      if (mine) {
+        setJd('')
+        setMeta(EMPTY_META)
+        setShowDetails(false)
+        setOpenId(rec.id)
+        setTab('history')
+      }
     } catch (e) {
       if (current.current === id) setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -219,36 +261,17 @@ export function CopilotView({ client, profile, uiLang, onClose }: { client: Copi
     }
   }
 
-  const ask = async () => {
-    if (!run || !submitted || !question.trim() || asking) return
-    const analysisId = current.current
-    const q = question.trim()
-    const id = crypto.randomUUID()
-    setAsking(true)
-    setError('')
-    try {
-      const res = await client.chat({ requestId: id, ...submitted, analysis: run.result, history: chat, question: q })
-      if (current.current !== analysisId || res.requestId !== id) return
-      setChat((c) => [...c, { role: 'user', text: q }, { role: 'assistant', text: res.reply }])
-      setQuestion('')
-    } catch (e) {
-      if (current.current === analysisId) setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setAsking(false)
-    }
-  }
-
-  const reset = () => {
+  const startNew = () => {
     current.current = ''
-    setJd('')
-    setMeta(EMPTY_META)
-    setRun(null)
-    setSubmitted(null)
-    setChat([])
+    setBusy(false)
     setError('')
     setHint('')
-    setBusy(false)
+    setOpenId(null)
+    setTab('new')
   }
+
+  const records = state?.records ?? []
+  const open = openId ? records.find((r) => r.id === openId) : undefined
 
   return (
     <div className="flex min-h-dvh flex-col gap-3 bg-[#f5f5f7] p-3 text-ink" data-testid="copilot">
@@ -260,17 +283,21 @@ export function CopilotView({ client, profile, uiLang, onClose }: { client: Copi
             {s(statusKey)}
           </p>
         </div>
-        {run && (
-          <button type="button" onClick={reset} className="rounded-full px-2 py-1 text-[12px] text-ink-2 hover:bg-black/[0.05]">
-            {s('newAnalysis')}
-          </button>
-        )}
         <button type="button" onClick={onClose} className="rounded-full px-2 py-1 text-[12px] text-ink-2 hover:bg-black/[0.05]">
           {s('back')}
         </button>
       </header>
 
-      {!run && (
+      <div className="flex rounded-full bg-black/[0.05] p-0.5 text-[12.5px] font-medium">
+        <TabBtn active={tab === 'new'} onClick={startNew} testId="copilot-tab-new">
+          {s('newAnalysis')}
+        </TabBtn>
+        <TabBtn active={tab === 'history'} onClick={() => (setTab('history'), setOpenId(null))} testId="copilot-tab-history">
+          {s('history')} · {records.length}
+        </TabBtn>
+      </div>
+
+      {tab === 'new' && (
         <Card>
           <label className="text-[12.5px] font-medium text-ink-2" htmlFor="cp-jd">
             {s('jd')}
@@ -283,53 +310,152 @@ export function CopilotView({ client, profile, uiLang, onClose }: { client: Copi
           {showDetails && (
             <div className="mt-2 grid grid-cols-2 gap-2">
               {(['company', 'role', 'location', 'source'] as const).map((k) => (
-                <Input key={k} label={s(k)} value={meta[k]} onChange={(v) => setMeta((m) => ({ ...m, [k]: v }))} />
+                <Input key={k} label={s(k)} value={meta[k]} disabled={busy} onChange={(v) => setMeta((m) => ({ ...m, [k]: v }))} />
               ))}
               <div className="col-span-2">
-                <Input label={s('link')} value={meta.link} onChange={(v) => setMeta((m) => ({ ...m, link: v }))} />
+                <Input label={s('link')} value={meta.link} disabled={busy} onChange={(v) => setMeta((m) => ({ ...m, link: v }))} />
               </div>
             </div>
           )}
           <p className="mt-2 text-[11.5px] leading-relaxed text-ink-3">{profile ? s('profileUsed', { n: profile.facts.length }) : s('noProfile')}</p>
           <div className="mt-2 flex items-center gap-2">
-            <Btn primary disabled={busy} onClick={() => void analyse()} testId="copilot-analyse">
+            <Btn primary disabled={busy || !state} onClick={() => void analyse()} testId="copilot-analyse">
               {error ? s('retry') : s('analyse')}
             </Btn>
             {busy && <span className="text-[12px] text-ink-3">{s('analysing')}</span>}
           </div>
           {hint && <p className="mt-2 text-[12.5px] text-[#a2524b]">{hint}</p>}
+          {error && (
+            <p className="mt-2 text-[12.5px] text-[#a2524b]" data-testid="copilot-error">
+              {error}
+            </p>
+          )}
         </Card>
       )}
 
-      {error && (
-        <p className="text-[12.5px] text-[#a2524b]" data-testid="copilot-error">
-          {error}
-        </p>
-      )}
-
-      {run && <Result s={s} run={run} />}
-
-      {run && (
-        <Card>
-          {chat.map((turn, i) => (
-            <div key={i} className={cn('mb-2 rounded-xl p-2 text-[12.5px] leading-relaxed whitespace-pre-wrap', turn.role === 'user' ? 'bg-[#f5f5f7]' : 'bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.06)]')} data-testid={`copilot-turn-${turn.role}`}>
-              <p className="mb-0.5 text-[11px] font-medium text-ink-3">{turn.role === 'user' ? s('you') : s('copilot')}</p>
-              {turn.text}
-            </div>
-          ))}
-          <div className="flex items-end gap-2">
-            <textarea data-testid="copilot-question" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={s('ask')} rows={2} disabled={asking} className="min-w-0 flex-1 resize-y rounded-xl bg-[#f5f5f7] p-2 text-[12.5px] outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
-            <Btn primary disabled={asking || !question.trim()} onClick={() => void ask()} testId="copilot-ask">
-              {asking ? s('asking') : s('send')}
-            </Btn>
-          </div>
-        </Card>
-      )}
+      {tab === 'history' && !open && <HistoryList s={s} records={records} onOpen={setOpenId} />}
+      {tab === 'history' && open && <RecordView key={open.id} s={s} rec={open} client={client} profile={profile} save={save} onBack={() => setOpenId(null)} />}
     </div>
   )
 }
 
-function Result({ s, run }: { s: (k: Key, vars?: Record<string, string | number>) => string; run: CopilotAnalyzeResponse }) {
+function HistoryList({ s, records, onOpen }: { s: T; records: CopilotRecord[]; onOpen: (id: string) => void }) {
+  if (!records.length)
+    return (
+      <Card>
+        <p className="text-[12.5px] text-ink-3">{s('historyEmpty')}</p>
+      </Card>
+    )
+  return (
+    <div className="overflow-hidden rounded-2xl bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.05)]" data-testid="copilot-history">
+      {records.map((r) => {
+        const v = latest(r)
+        const { company, role } = recordTitle(r)
+        return (
+          <button key={r.id} type="button" onClick={() => onOpen(r.id)} data-testid="copilot-history-row" className="flex w-full items-start gap-2 border-b border-black/[0.05] px-3 py-2.5 text-left last:border-0 hover:bg-black/[0.02]">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-medium">{role || s('untitled')}</p>
+              <p className="truncate text-[11.5px] text-ink-3">
+                {[company, fmtDate(r.updatedAt, r.language)].filter(Boolean).join(' · ')}
+                {r.chat.length > 0 && ` · ${s('turns', { n: r.chat.length / 2 })}`}
+              </p>
+            </div>
+            <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11.5px] font-semibold', REC_STYLE[v.result.recommendation])}>{s(`rec.${v.result.recommendation}`)}</span>
+            <span className="w-9 shrink-0 text-right text-[12px] font-semibold text-ink-2">{v.result.fitScore}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function RecordView({ s, rec, client, profile, save, onBack }: { s: T; rec: CopilotRecord; client: CopilotClient; profile: AutofillProfile | null; save: (fn: (x: CopilotState) => CopilotState) => Promise<void>; onBack: () => void }) {
+  const [question, setQuestion] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState('')
+  const [showJd, setShowJd] = useState(false)
+  const live = useRef(true)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+    }
+  }, [])
+  const v = latest(rec)
+
+  const ask = async () => {
+    const q = question.trim()
+    if (!q || asking) return
+    const id = crypto.randomUUID()
+    setAsking(true)
+    setError('')
+    try {
+      const res = await client.chat({ requestId: id, jd: rec.jd, meta: rec.meta, profile: rec.profile, language: rec.language, analysis: v.result, history: rec.chat, question: q })
+      if (res.requestId !== id) throw new Error('Mismatched response')
+      // Saved to this record even if another one is open by the time the reply arrives.
+      await save((x) => appendChat(x, rec.id, [{ role: 'user', text: q }, { role: 'assistant', text: res.reply }]))
+      if (live.current) setQuestion('')
+    } catch (e) {
+      if (live.current) setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      if (live.current) setAsking(false)
+    }
+  }
+
+  const details = [rec.meta.company, rec.meta.role, rec.meta.location, rec.meta.source, rec.meta.link].filter((x) => x.trim())
+  return (
+    <>
+      <div className="flex items-center justify-between px-1">
+        <button type="button" onClick={onBack} className="text-[12px] font-medium text-[#0071e3] hover:underline" data-testid="copilot-back-history">
+          ← {s('history')}
+        </button>
+        <span className="text-[11.5px] text-ink-3">{s('analysedOn', { when: fmtDate(v.at, rec.language) })}</span>
+      </div>
+      {profile && profile.profileVersion !== rec.profileVersion && <p className="px-1 text-[11.5px] text-[#80601c]">{s('profileChanged')}</p>}
+      <Result s={s} run={v} />
+      <Card>
+        <button type="button" onClick={() => setShowJd((x) => !x)} className="text-[12px] font-medium text-[#0071e3] hover:underline" data-testid="copilot-show-jd">
+          {showJd ? s('hideJd') : s('showJd')}
+        </button>
+        {showJd && (
+          <div className="mt-2 text-[12px] leading-relaxed">
+            {details.length > 0 && <p className="mb-1 text-ink-3">{details.join(' · ')}</p>}
+            <p className="max-h-72 overflow-auto rounded-xl bg-[#f5f5f7] p-2 whitespace-pre-wrap" data-testid="copilot-original-jd">
+              {rec.jd}
+            </p>
+          </div>
+        )}
+      </Card>
+      <Card>
+        {rec.chat.map((turn, i) => (
+          <div key={i} className={cn('mb-2 rounded-xl p-2 text-[12.5px] leading-relaxed whitespace-pre-wrap', turn.role === 'user' ? 'bg-[#f5f5f7]' : 'bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.06)]')} data-testid={`copilot-turn-${turn.role}`}>
+            <p className="mb-0.5 text-[11px] font-medium text-ink-3">{turn.role === 'user' ? s('you') : s('copilot')}</p>
+            {turn.text}
+          </div>
+        ))}
+        <div className="flex items-end gap-2">
+          <textarea data-testid="copilot-question" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={s('ask')} rows={2} disabled={asking} className="min-w-0 flex-1 resize-y rounded-xl bg-[#f5f5f7] p-2 text-[12.5px] outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+          <Btn primary disabled={asking || !question.trim()} onClick={() => void ask()} testId="copilot-ask">
+            {asking ? s('asking') : s('send')}
+          </Btn>
+        </div>
+        {error && <p className="mt-2 text-[12.5px] text-[#a2524b]">{error}</p>}
+      </Card>
+    </>
+  )
+}
+
+const fmtDate = (t: number, lang: Lang) => new Date(t).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' })
+
+function TabBtn({ active, onClick, children, testId }: { active: boolean; onClick: () => void; children: ReactNode; testId: string }) {
+  return (
+    <button type="button" onClick={onClick} data-testid={testId} className={cn('flex-1 rounded-full px-3 py-1.5', active ? 'bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]' : 'text-ink-2')}>
+      {children}
+    </button>
+  )
+}
+
+function Result({ s, run }: { s: T; run: Pick<AnalysisVersion, 'provider' | 'model' | 'durationMs' | 'result'> }) {
   const r: CopilotAnalysis = run.result
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -458,11 +584,11 @@ function Btn({ children, onClick, primary, disabled, testId }: { children: React
   )
 }
 
-function Input({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function Input({ label, value, onChange, disabled }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean }) {
   return (
     <label className="block text-[11.5px] text-ink-3">
       {label}
-      <input value={value} onChange={(e) => onChange(e.target.value)} className="mt-0.5 h-8 w-full rounded-lg bg-[#f5f5f7] px-2 text-[12.5px] text-ink outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
+      <input value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className="mt-0.5 h-8 w-full rounded-lg bg-[#f5f5f7] px-2 text-[12.5px] text-ink outline-none focus:ring-2 focus:ring-[#0071e3]/30" />
     </label>
   )
 }

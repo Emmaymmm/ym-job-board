@@ -5,6 +5,7 @@ import type { Confidence, FieldView, PageSnapshot } from '../core/types'
 import type { AiClient, AiMode, ExtState, ExtStore, PageTransport, Settings } from './api'
 import { CopilotView } from './Copilot'
 import type { CopilotClient } from './copilotApi'
+import type { CopilotStore } from './copilotStore'
 import { translator, type PanelKey, type PanelT } from './i18n'
 
 const NO_LINKS: Record<string, string> = {}
@@ -34,7 +35,7 @@ function inferMarket(app: AutofillApplication | undefined, location: string): { 
   return { market: 'my', known: false }
 }
 
-export function Panel({ transport, store, ai, copilot }: { transport: PageTransport; store: ExtStore; ai: AiClient; copilot?: CopilotClient }) {
+export function Panel({ transport, store, ai, copilot }: { transport: PageTransport; store: ExtStore; ai: AiClient; copilot?: { client: CopilotClient; store: CopilotStore } }) {
   const [st, setSt] = useState<ExtState | null>(null)
   const [snap, setSnap] = useState<PageSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -143,7 +144,7 @@ export function Panel({ transport, store, ai, copilot }: { transport: PageTransp
   }
 
   // Career Copilot works on any page (JD pasted by hand) and never queues Board actions.
-  if (view === 'copilot' && copilot && st) return <CopilotView client={copilot} profile={st.profile} uiLang={uiLang} onClose={() => setView('main')} />
+  if (view === 'copilot' && copilot && st) return <CopilotView client={copilot.client} store={copilot.store} profile={st.profile} uiLang={uiLang} onClose={() => setView('main')} />
   if (!st || loading) return <Shell t={t} aiMode={aiMode} snap={null} onSettings={() => setView('settings')} onCopilot={copilot ? () => setView('copilot') : undefined}><p className="text-[13px] text-ink-3">…</p></Shell>
   if (view === 'settings') return <SettingsView t={t} settings={st.settings} onChange={(s) => void store.update((x) => ({ ...x, settings: s }))} onClose={() => setView('main')} />
 

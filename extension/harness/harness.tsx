@@ -8,6 +8,7 @@ import type { PageAssistant } from '../src/core/assistant'
 import type { PageSnapshot } from '../src/core/types'
 import { harnessStore } from './store'
 import { httpCopilot, type CopilotClient } from '../src/panel/copilotApi'
+import { localCopilotStore } from '../src/panel/copilotStore'
 import { CopilotAnalysisSchema } from '../../src/lib/copilot'
 import '../src/panel/panel.css'
 
@@ -103,6 +104,6 @@ const copilot: CopilotClient =
 
 createRoot(document.getElementById('panel')!).render(
   <StrictMode>
-    <Panel transport={harnessTransport()} store={harnessStore} ai={ai} copilot={copilot} />
+    <Panel transport={harnessTransport()} store={harnessStore} ai={ai} copilot={{ client: copilot, store: localCopilotStore }} />
   </StrictMode>,
 )
