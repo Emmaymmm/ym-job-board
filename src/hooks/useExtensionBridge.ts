@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { APP_SOURCE, EXT_SOURCE, type AppMessage, type AutofillProfile, type ExtMessage, type PendingAction } from '../shared/autofill'
+import { APP_SOURCE, EXT_SOURCE, type AppMessage, type AutofillProfile, type ExtMessage, type PendingAction, type ScanContext } from '../shared/autofill'
 
 type WithoutSource<T> = T extends unknown ? Omit<T, 'source'> : never
 
@@ -49,10 +49,10 @@ export function useExtensionBridge(onActions: (actions: PendingAction[]) => Acti
 
   /** Hand the sanitized profile to the extension; resolves true once it confirms. */
   const sync = useCallback(
-    (profile: AutofillProfile) =>
+    (profile: AutofillProfile, scan?: ScanContext) =>
       new Promise<boolean>((resolve) => {
         pendingSync.current = resolve
-        post({ type: 'sync', profile })
+        post({ type: 'sync', profile, ...(scan ? { scan } : {}) })
         setTimeout(() => {
           if (pendingSync.current === resolve) {
             pendingSync.current = null

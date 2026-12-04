@@ -38,7 +38,9 @@ export function startBridge(win: Window, store: ExtStore, version: string) {
     } else if (m.type === 'sync') {
       if (!validProfile(m.profile)) return
       const at = Date.now()
-      void store.update((s) => ({ ...s, profile: m.profile, syncedAt: at })).then(() => post({ type: 'synced', profileVersion: m.profile.profileVersion, at }))
+      const scan = m.scan && typeof m.scan.deepseekKey === 'string' && typeof m.scan.preferences === 'string' ? m.scan : undefined
+      // An empty key in the app never wipes a key typed in the panel.
+      void store.update((s) => ({ ...s, profile: m.profile, syncedAt: at, ...(scan ? { scan: { deepseekKey: scan.deepseekKey.trim() || s.scan.deepseekKey, preferences: scan.preferences } } : {}) })).then(() => post({ type: 'synced', profileVersion: m.profile.profileVersion, at }))
     } else if (m.type === 'ack') {
       void store.update((s) => {
         const acked = new Set(m.actionIds)

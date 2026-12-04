@@ -5,6 +5,8 @@ import type { Confidence, FieldView, PageSnapshot } from '../core/types'
 import type { AiClient, AiMode, ExtState, ExtStore, PageTransport, Settings } from './api'
 import { translator, type PanelKey, type PanelT } from './i18n'
 
+import { ScanCard } from './ScanCard'
+
 const NO_LINKS: Record<string, string> = {}
 const cn = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ')
 const newId = () => crypto.randomUUID()
@@ -146,6 +148,7 @@ export function Panel({ transport, store, ai }: { transport: PageTransport; stor
   if (perm && !perm.granted)
     return (
       <Shell t={t} aiMode={aiMode} snap={null} onSettings={() => setView('settings')}>
+        <ScanCard lang={uiLang} st={st} store={store} queue={queue} />
         <Card>
           <p className="text-[14px] font-semibold text-ink">{t('permTitle')}</p>
           <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">{t('permBody', { origin: perm.origin })}</p>
@@ -173,6 +176,7 @@ export function Panel({ transport, store, ai }: { transport: PageTransport; stor
 
       {!snap || !snap.hasForm ? (
         <>
+          <ScanCard lang={uiLang} st={st} store={store} queue={queue} />
           <Card>
             {/* A known platform between steps (e.g. Workday's Review page) is not "no form". */}
             <p className="text-[13.5px] text-ink">{snap && snap.adapter !== 'generic' && snap.step ? t('noFieldsStep', { step: snap.step }) : t('noForm')}</p>

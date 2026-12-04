@@ -130,7 +130,7 @@ export default function App() {
   }, [])
 
   // Interview goals count only real records: finished practice sessions, written reviews, confirmed story answers.
-  const assistant = useApplicationAssistant({ jobs, opportunities, addJob, updateJobWith })
+  const assistant = useApplicationAssistant({ jobs, opportunities, addJob, updateJobWith, preferences: profile.preferences })
   const { practice, reviews, stories } = interviewsApi
   const interviewProgress = useMemo(
     () => ({
