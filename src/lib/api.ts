@@ -68,10 +68,58 @@ export function browserAiKey(): string {
     return ''
   }
 }
+/** Keys for searching with your own accounts: DeepSeek (thinking) + Tavily (web search). */
+export const DEEPSEEK_KEY_STORAGE = 'ym-job-board:deepseek-key'
+export const TAVILY_KEY_STORAGE = 'ym-job-board:tavily-key'
+export function searchKeys(): { deepseek: string; tavily: string } {
+  try {
+    return { deepseek: localStorage.getItem(DEEPSEEK_KEY_STORAGE)?.trim() ?? '', tavily: localStorage.getItem(TAVILY_KEY_STORAGE)?.trim() ?? '' }
+  } catch {
+    return { deepseek: '', tavily: '' }
+  }
+}
+/** Both keys saved: job search runs with DeepSeek + Tavily, whatever the other AI settings. */
+export const hasOwnSearch = () => {
+  const k = searchKeys()
+  return !!(k.deepseek && k.tavily)
+}
+
 /** Built for a host with no AI server (GitHub Pages): AI runs in the browser with the saved key. */
 const STATIC_HOST = import.meta.env.VITE_STATIC === '1'
 
+/** Member mode on/off for this browser (shared with test builds). Default: on for the hosted site. */
+export const MANUAL_AI_STORAGE = 'ym-job-board:ai-manual'
+export function manualAiSetting(): boolean {
+  try {
+    const v = localStorage.getItem(MANUAL_AI_STORAGE)
+    return v === null ? STATIC_HOST : v === '1'
+  } catch {
+    return STATIC_HOST
+  }
+}
+/** AI tasks go to the user's own ChatGPT / Claude by copy and paste (no API key saved). */
+export const isManualAi = () => !browserAiKey() && manualAiSetting()
+
+/**
+ * In member mode these run with the local rules instead of asking the user:
+ * the fact check fires on its own after résumé edits, the search plan would
+ * mean a second copy-paste before every search, and an imported résumé should open at once.
+ */
+const MANUAL_LOCAL: Record<string, (body: unknown) => Promise<unknown>> = {
+  '/api/ai/fact': async (b) => (await import('./demoStudio')).demoDetectFact(b as FactDetectRequest),
+  '/api/ai/plan': async (b) => (await import('./demoAgent')).interpretDemo(b as PlanRequest),
+  // Importing a résumé should open it straight away; the local split keeps the wording as written.
+  '/api/ai/parse-resume': async (b) => (await import('./demoStudio')).demoParseResume(b as ParseResumeRequest),
+}
+
 async function post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
+  if (isManualAi()) {
+    const local = MANUAL_LOCAL[path]
+    if (local) return schema.parse(await local(body))
+    const [{ manualPrompt }, { requestManual }] = await Promise.all([import('../ai/manual'), import('../ai/manualStore')])
+    const { prompt, web } = manualPrompt(path, body)
+    return (await requestManual({ path, prompt, web, accept: (text) => parseAgentJson(text, schema) })) as T
+  }
   const key = browserAiKey()
   if (key || STATIC_HOST) {
     if (!key) throw new CodedError('no_key')
@@ -99,14 +147,20 @@ async function post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promi
   return parsed.data
 }
 
-export const searchOpportunities = (req: SearchRequest) => post('/api/ai/search', req, SearchResultSchema)
+export async function searchOpportunities(req: SearchRequest) {
+  if (hasOwnSearch()) {
+    const { runOwnSearch } = await import('../ai/ownSearch')
+    return runOwnSearch(req, searchKeys())
+  }
+  return post('/api/ai/search', req, SearchResultSchema)
+}
 export const analyzeFit = (req: AnalyzeRequest) => post('/api/ai/analyze', req, FitAnalysisSchema)
 export const interpretCommand = (req: PlanRequest) => post('/api/ai/plan', req, AgentPlanSchema)
 export const analyzeOpportunityRequest = (req: OpportunityAnalyzeRequest) => post('/api/ai/opportunity', req, OpportunityAnalysisSchema)
 
 /** Whether the local AI server has an API key; null if the server isn't reachable. */
 export async function aiStatus(): Promise<boolean | null> {
-  if (browserAiKey()) return true
+  if (browserAiKey() || isManualAi()) return true
   if (STATIC_HOST) return false
   try {
     const res = await fetch('/api/ai/status')

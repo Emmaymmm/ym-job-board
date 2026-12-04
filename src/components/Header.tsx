@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/context'
 import { Icon } from './ui/Icon'
 import { Segmented } from './ui/Segmented'
 
-export type Page = 'board' | 'discover' | 'calendar' | 'profile' | 'studio' | 'goals' | 'interviews' | 'interview' | 'forge'
+export type Page = 'board' | 'discover' | 'calendar' | 'profile' | 'studio' | 'goals' | 'interviews' | 'interview' | 'forge' | 'resumes'
 
 interface HeaderProps {
   page: Page
@@ -32,7 +32,7 @@ export const Header = forwardRef<HTMLInputElement, HeaderProps>(function Header(
   const pages = [
     { value: 'board', label: t('nav.board'), icon: 'board' },
     { value: 'discover', label: t('nav.discover'), icon: 'sparkles', badge: inboxCount },
-    { value: 'forge', label: t('nav.resume'), icon: 'doc' },
+    { value: 'resumes', label: t('nav.resume'), icon: 'doc' },
     { value: 'calendar', label: t('nav.calendar'), icon: 'calendar' },
     { value: 'profile', label: t('nav.profile'), icon: 'person' },
   ] as const
@@ -45,7 +45,7 @@ export const Header = forwardRef<HTMLInputElement, HeaderProps>(function Header(
         </div>
 
         <div className="max-md:hidden">
-          <Segmented label={t('nav.pages')} value={page} onChange={onPageChange} options={pages} />
+          <Segmented label={t('nav.pages')} value={page === 'forge' ? 'resumes' : page} onChange={onPageChange} options={pages} />
         </div>
 
         <div className="flex flex-1 items-center justify-end gap-2">
@@ -110,7 +110,7 @@ export const Header = forwardRef<HTMLInputElement, HeaderProps>(function Header(
 
       {/* Page tabs get their own row below md, where one row can't hold everything. */}
       <div className="px-4 pb-2.5 sm:px-8 md:hidden">
-        <Segmented full label={t('nav.pages')} value={page} onChange={onPageChange} options={pages} />
+        <Segmented full label={t('nav.pages')} value={page === 'forge' ? 'resumes' : page} onChange={onPageChange} options={pages} />
       </div>
 
       {page === 'board' && (

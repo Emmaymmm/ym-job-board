@@ -41,7 +41,9 @@ export function ForgePage({ resumeId, jobs, jobId, onBack }: { resumeId: string;
         setStatus((s) => (s === 'loading' ? 'ready' : s))
       } else if (m.type === 'rf:change' && m.resume) {
         const doc = m.resume
-        setLibrary((l) => ({ ...l, resumes: l.resumes.map((r) => (r.id === resumeId ? { ...r, forge: doc, forgeUpdatedAt: Date.now() } : r)) }))
+        // A rename inside the editor renames the résumé in the library too.
+        const name = typeof doc.name === 'string' ? doc.name.trim() : ''
+        setLibrary((l) => ({ ...l, resumes: l.resumes.map((r) => (r.id === resumeId ? { ...r, ...(name && name !== r.name ? { name, updatedAt: Date.now() } : {}), forge: doc, forgeUpdatedAt: Date.now() } : r)) }))
         setStatus('saved')
       }
     }

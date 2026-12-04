@@ -1,3 +1,4 @@
+import { basesFor } from '../lib/studioBases'
 import { useState } from 'react'
 import { useCareer } from '../career/context'
 import { JdStep } from '../components/studio/JdStep'
@@ -80,11 +81,11 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
   const language: ResumeLang | '' = studio.language || (rec === 'undecided' ? '' : rec)
 
   const track = library.tracks.find((x) => x.id === (studio.trackId || studio.jdAnalysis?.suggestedTrackId))
-  const bases = library.resumes.filter((r) => r.kind === 'base' && !r.archived && r.trackId === track?.id && r.language === language).sort((a, b) => b.version - a.version)
+  const bases = basesFor(library.resumes, track?.id, language)
   const base = bases.find((r) => r.id === studio.baseResumeId) ?? bases[0]
   const tailoredFound = library.resumes.find((r) => r.id === studio.tailoredResumeId)
   // A copy made for another language or track doesn't apply to the current choice.
-  const tailored = tailoredFound && tailoredFound.language === language && tailoredFound.trackId === track?.id ? tailoredFound : undefined
+  const tailored = tailoredFound && tailoredFound.language === language ? tailoredFound : undefined
 
   // Focused context: only the facts relevant to this job.
   const relevant = relevantFacts(facts, `${job.role} ${jd}`, 25)

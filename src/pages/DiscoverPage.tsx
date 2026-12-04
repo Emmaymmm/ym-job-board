@@ -16,7 +16,7 @@ import { usePersistentState } from '../hooks/usePersistentState'
 import { errorText, useI18n } from '../i18n/context'
 import type { MessageKey } from '../i18n/en'
 import { agentFor, type AgentMode } from '../lib/agent'
-import { aiStatus, copyText, parseAgentJson } from '../lib/api'
+import { aiStatus, copyText, hasOwnSearch, isManualAi, parseAgentJson, searchOpportunities } from '../lib/api'
 import { feedbackForPrompt, learningProposals, parseFeedback, type FeedbackKind, type FeedbackTag } from '../lib/feedback'
 import { cn } from '../lib/format'
 import { enabledSources, MARKET_IDS, MARKETS, type Market, type SourceDef } from '../lib/markets'
@@ -167,7 +167,9 @@ export function DiscoverPage(props: DiscoverPageProps) {
       live = false
     }
   }, [])
-  const agent = agentFor(ai === 'claude' ? 'claude' : 'demo')
+  const baseAgent = agentFor(ai === 'claude' ? 'claude' : 'demo')
+  // With DeepSeek + Tavily keys saved, search always works (even without other AI set up).
+  const agent = hasOwnSearch() ? { ...baseAgent, search: searchOpportunities } : baseAgent
 
   const [detailId, setDetailId] = useState<string | null>(null)
   const [addMode, setAddMode] = useState<AddMode | null>(null)
@@ -350,7 +352,7 @@ export function DiscoverPage(props: DiscoverPageProps) {
         />
         <span className="ml-auto flex items-center gap-1.5 text-[12px] text-ink-3">
           <span className={cn('size-1.5 rounded-full', ai === 'claude' ? 'bg-ink' : 'bg-ink-3/50')} />
-          {ai === 'loading' ? '…' : ai === 'claude' ? t('d.ai.claude') : ai === 'offline' ? t('d.ai.offline') : t('d.ai.demo')}
+          {ai === 'loading' ? '…' : ai === 'claude' ? t(isManualAi() ? 'ai.manual' : 'd.ai.claude') : ai === 'offline' ? t('d.ai.offline') : t('d.ai.demo')}
         </span>
       </div>
       {ai !== 'claude' && ai !== 'loading' && <p className="mt-2 max-w-2xl text-[12px] leading-relaxed text-ink-3">{t('d.ai.demoHint')}</p>}
