@@ -26,6 +26,7 @@ export const ERROR_CODES = [
   'transcription_unavailable',
   'unsupported_file',
   'missing_question',
+  'cancelled',
 ] as const
 export type ErrorCode = (typeof ERROR_CODES)[number]
 

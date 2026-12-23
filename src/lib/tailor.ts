@@ -52,18 +52,21 @@ export function attachGuided(s: ResumeSections, r: TailorResult, engine: 'ai' | 
 
 export const pendingTailor = (s: ResumeSections) => allUnits(s).filter((u) => u.suggestion?.source === 'tailor')
 
-export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; trackName: string; applicationId: string; opportunityId: string; market: Market; version: number }): ResumeVersion {
+export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; role: string; country: string; applicationId: string; opportunityId: string; market: Market; version: number }): ResumeVersion {
   const now = Date.now()
   return {
     ...base,
     id: crypto.randomUUID(),
     kind: 'tailored',
     market: opts.market,
-    name: tailoredName(opts.company, opts.trackName, base.language) + (opts.version > 1 ? ` (${opts.version})` : ''),
+    name: tailoredName(opts.company, opts.role) + (opts.version > 1 ? ` (${opts.version})` : ''),
     version: opts.version,
     applicationId: opts.applicationId,
     opportunityId: opts.opportunityId,
     baseResumeId: base.id,
+    company: opts.company,
+    role: opts.role,
+    country: opts.country,
     sections: cloneSections(base.sections),
     archived: false,
     ignoredFactIds: [],

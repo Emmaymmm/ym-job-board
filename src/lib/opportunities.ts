@@ -3,6 +3,7 @@
 // tracker Job linked back by id.
 import { isMarket, type Market } from './markets'
 import { normalizeUrl } from './format'
+import { CHINA, inferCountry } from './countries'
 import { clampScore } from './score'
 import { OpportunityAnalysisSchema, SOURCE_KINDS, VISA_STATES, type OpportunityAnalysisResult, type SearchOpportunity, type SourceKind, type VisaState } from './schemas'
 import type { Job } from '../types/job'
@@ -16,7 +17,8 @@ export type OpportunityOrigin =
   | 'manual' // entered or pasted by the user
   | 'demo' // sample data for trying the UI
 
-export type ResumeLanguage = 'en' | 'zh' | 'undecided'
+/** 'both' = one Chinese and one English résumé for the same job. */
+export type ResumeLanguage = 'en' | 'zh' | 'both' | 'undecided'
 
 export interface MatchAnalysis extends OpportunityAnalysisResult {
   analyzedAt: number
@@ -75,16 +77,24 @@ export function inferSource(url: string, name = ''): SourceKind {
   return 'other'
 }
 
-/** Chinese posting → Chinese résumé; English posting or outside China → English; mixed → user decides. */
-export function suggestResumeLanguage(market: Market, jd: string): ResumeLanguage {
-  if (market === 'my') return 'en'
+/**
+ * Outside mainland China → English. In China: a Chinese JD → Chinese, an English JD → English,
+ * a JD in both languages → both résumés. No JD yet → undecided.
+ * `country` is the job's English country name; without one the region decides.
+ */
+export function suggestResumeLanguage(market: Market, jd: string, country = ''): ResumeLanguage {
+  if (country ? country !== CHINA : market === 'my') return 'en'
   const text = jd.replace(/\s+/g, '')
   if (!text) return 'undecided'
-  const cjk = (text.match(/[一-鿿]/g) ?? []).length
+  const cjk = (text.match(/[\u4e00-\u9fff]/g) ?? []).length
   const latin = (text.match(/[a-zA-Z]/g) ?? []).length
-  if (cjk === 0 && latin > 0) return 'en'
-  if (cjk > latin * 0.5) return 'zh'
-  return 'undecided'
+  if (cjk === 0 && latin === 0) return 'undecided'
+  // One Chinese character carries about as much as a short English word (~4 letters).
+  // A few Chinese words in an English JD (e.g. "Mandarin 普通话") still count as English,
+  // and English tool names in a Chinese JD (SQL, Python) still count as Chinese.
+  if (cjk * 4 < latin * 0.15) return 'en'
+  if (latin < cjk * 4 * 0.35) return 'zh'
+  return 'both'
 }
 
 function parseAnalysis(raw: unknown): MatchAnalysis | null {
@@ -121,7 +131,7 @@ function parseOne(r: Record<string, unknown>): Opportunity | null {
     concern: str(r.concern),
     fitEstimate: est,
     visa: isVisa(r.visa) ? r.visa : 'unknown',
-    resumeLanguage: r.resumeLanguage === 'en' || r.resumeLanguage === 'zh' || r.resumeLanguage === 'undecided' ? r.resumeLanguage : suggestResumeLanguage(market, jd),
+    resumeLanguage: r.resumeLanguage === 'en' || r.resumeLanguage === 'zh' || r.resumeLanguage === 'both' || r.resumeLanguage === 'undecided' ? r.resumeLanguage : suggestResumeLanguage(market, jd, inferCountry(str(r.location))),
     resumeLanguageSet: r.resumeLanguageSet === true,
     analysis: parseAnalysis(r.analysis),
     origin: r.origin === 'agent_import' || r.origin === 'manual' || r.origin === 'demo' ? r.origin : 'ai_search',
@@ -187,7 +197,7 @@ export function newOpportunity(d: OpportunityDraft, origin: OpportunityOrigin, e
     concern: '',
     fitEstimate: null,
     visa: 'unknown',
-    resumeLanguage: suggestResumeLanguage(d.market, d.jd),
+    resumeLanguage: suggestResumeLanguage(d.market, d.jd, inferCountry(d.location)),
     resumeLanguageSet: false,
     analysis: null,
     state: 'new',
@@ -213,7 +223,7 @@ export function fromSearchResult(r: SearchOpportunity, origin: 'ai_search' | 'ag
       sourceName: r.sourceName,
       sourceUrl: r.sourceUrl,
       postedDate: /^\d{4}-\d{2}-\d{2}$/.test(r.postedDate) ? r.postedDate : '',
-      jd: '',
+      jd: r.jd.trim(),
       notes: '',
     },
     origin,

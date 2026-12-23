@@ -23,7 +23,9 @@ const NO_FABRICATION = `Use only the Career Brain facts provided — they are th
 
 /** Résumé-language conventions. Chinese and English are written independently — never translated from each other. */
 export const WRITING_RULES: Record<'en' | 'zh', string> = {
-  en: `Write natural professional English for an international résumé: strong action verbs, concise bullets, clear ownership, measurable impact where the facts provide it, ATS-friendly keywords from the JD where truthful. Avoid literal translation and Chinglish.`,
+  en: `Write natural professional English for a Singapore / Malaysia résumé, following the shared NUS, NTU and SMU career-office guidance. Start every bullet with an accurate action verb, then the action, then the result or purpose; put the strongest evidence first. Never use "Responsible for", "Assisted with", "Helped with" or "Involved in". Past tense for past roles, British spelling, no full stop at the end of bullets, no arrows, and no abbreviations an outside reader would not know (explain or replace terms like KOL/KOC, GMV, SOP). Match verbs to real ownership and say when a result belongs to a team. Use JD keywords only where truthful. In the summary, state that the candidate is Malaysian when the facts say so, with working languages and regional experience. Avoid literal translation and Chinglish.
+
+Change as little as possible: if a bullet is already strong and relevant, do not include it in rewrites. Rewrite only when the emphasis, clarity or conventions above clearly improve it.`,
   zh: `用自然、专业的简体中文书写：简洁，按「职责 + 行动 + 结果」组织，归属清晰，使用国内招聘常用的表达。避免翻译腔和英文句式，避免空洞的套话。常见英文术语可保留原文（如 AI、LLM、API、GMV、SQL、FDE、TikTok Shop）。`,
 }
 

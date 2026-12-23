@@ -10,7 +10,8 @@ export type ForgeDoc = Record<string, unknown>
 
 export const FORGE_SRC = `${import.meta.env.BASE_URL}resume-forge/index.html`
 
-export const forgeUrl = (origin: string) => `${FORGE_SRC}?embed=1&parentOrigin=${encodeURIComponent(origin)}`
+// ui=minimal hides Forge's own Import and Settings menus: résumés come in through the board's one import.
+export const forgeUrl = (origin: string) => `${FORGE_SRC}?embed=1&ui=minimal&parentOrigin=${encodeURIComponent(origin)}`
 
 /** Hash route for the A4 editor; `jobId` adds that application's JD for keyword matching. */
 export const forgeHash = (resumeId: string, jobId = '') => `#forge/${encodeURIComponent(resumeId)}${jobId ? `?job=${encodeURIComponent(jobId)}` : ''}`

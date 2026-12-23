@@ -5,6 +5,7 @@ import type { MessageKey } from '../../i18n/en'
 import { useInterviews, type InterviewDraft } from '../../interview/context'
 import { formatDateLabel } from './format'
 import { normalizeUrl } from '../../lib/format'
+import { studioResumeId } from '../../lib/studio'
 import { INTERVIEW_TYPES, scheduleOf, type InterviewLang, type InterviewType } from '../../lib/interviews'
 import { useMarket } from '../../market/context'
 import type { Job } from '../../types/job'
@@ -46,7 +47,7 @@ export function InterviewSheet({ jobs, interviewId, onClose }: { jobs: Job[]; in
     }
     const job = jobs.find((j) => j.id === (target?.applicationId || fromEvent?.jobId))
     const count = job ? api.interviews.filter((i) => i.applicationId === job.id).length : 0
-    const studioLang = job?.studio?.language
+    const studioLang = job?.studio?.language === 'both' ? 'mixed' : job?.studio?.language
     return {
       applicationId: job?.id ?? '',
       opportunityId: job?.opportunityId ?? '',
@@ -64,7 +65,7 @@ export function InterviewSheet({ jobs, interviewId, onClose }: { jobs: Job[]; in
       meetingUrl: fromEvent?.meetingLink ?? '',
       status: 'scheduled',
       // The résumé actually used: the tailored copy if one was made, else the chosen base.
-      resumeId: job?.studio?.tailoredResumeId || job?.studio?.baseResumeId || '',
+      resumeId: studioResumeId(job?.studio),
       notes: '',
     }
   })
@@ -88,7 +89,7 @@ export function InterviewSheet({ jobs, interviewId, onClose }: { jobs: Job[]; in
       company: j?.company ?? d.company,
       role: j?.role ?? d.role,
       market: j?.market ?? d.market,
-      resumeId: j?.studio?.tailoredResumeId || j?.studio?.baseResumeId || '',
+      resumeId: studioResumeId(j?.studio),
     }))
   }
 

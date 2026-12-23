@@ -1,3 +1,4 @@
+import { basesFor } from '../lib/studioBases'
 import { useState } from 'react'
 import { useCareer } from '../career/context'
 import { JdStep } from '../components/studio/JdStep'
@@ -5,7 +6,7 @@ import { MaterialsStep } from '../components/studio/MaterialsStep'
 import { OverviewStep } from '../components/studio/OverviewStep'
 import { ResumeStep } from '../components/studio/ResumeStep'
 import { ReviewStep } from '../components/studio/ReviewStep'
-import type { StudioCtx, StudioStep } from '../components/studio/types'
+import type { LangResumes, StudioCtx, StudioStep } from '../components/studio/types'
 import { kindLabel } from '../components/discover/labels'
 import { ProposalActions } from '../components/resume/ResumeEditor'
 import { AiModeBadge } from '../components/ui/AiModeBadge'
@@ -22,7 +23,8 @@ import { inferSource, suggestResumeLanguage, type Opportunity } from '../lib/opp
 import type { Profile } from '../types/job'
 import type { ResumeLang } from '../lib/resumes'
 import { STAGE_META } from '../lib/stages'
-import { emptyStudio, type StudioState } from '../lib/studio'
+import { emptyStudio, langsOf, type StudioLanguage, type StudioState } from '../lib/studio'
+import { CHINA, countryLabel, countryOf } from '../lib/countries'
 import type { Job, JobInput } from '../types/job'
 
 interface StudioPageProps {
@@ -50,6 +52,7 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
   const { t, lang } = useI18n()
   const { library, facts } = useCareer()
   const [step, setStep] = useState<StudioStep>('overview')
+  const [viewLang, setViewLang] = useState<ResumeLang>('en')
   const job = jobs.find((j) => j.id === jobId)
 
   if (!job) {
@@ -72,19 +75,39 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
   const market = job.market
   const source = opp?.source ?? inferSource(job.link, job.source)
 
-  // Recommendation: JD analysis, else the opportunity's (possibly user-set) choice, else language rules.
-  const rec = studio.jdAnalysis?.suggestedLanguage ?? (opp?.resumeLanguageSet ? opp.resumeLanguage : suggestResumeLanguage(market, jd))
-  const recReason =
-    studio.jdAnalysis?.languageReason ||
-    t(market === 'my' ? 'st.reason.my' : !jd.trim() ? 'st.reason.noJd' : rec === 'zh' ? 'st.reason.zh' : rec === 'en' ? 'st.reason.en' : 'st.reason.mixed')
-  const language: ResumeLang | '' = studio.language || (rec === 'undecided' ? '' : rec)
+  // Recommendation from the job's country and the JD's language. A choice the user made
+  // (here, or on the opportunity in Discover) is kept and never changed automatically.
+  const country = countryOf(job)
+  const rec = suggestResumeLanguage(market, jd, country)
+  const abroad = country ? country !== CHINA : market === 'my'
+  const recReason = t(
+    abroad ? (country ? 'st.reason.abroad' : 'st.reason.my') : !jd.trim() ? 'st.reason.noJd' : rec === 'zh' ? 'st.reason.zh' : rec === 'en' ? 'st.reason.cnEn' : 'st.reason.mixed',
+    { country: countryLabel(country, lang) },
+  )
+  const oppChoice = opp?.resumeLanguageSet && opp.resumeLanguage !== 'undecided' ? opp.resumeLanguage : ''
+  const manual = studio.languageSet || (!studio.language && !!oppChoice)
+  const choice: StudioLanguage | '' = studio.language || oppChoice || (rec === 'undecided' ? '' : rec)
+  const langs = langsOf(choice)
+  const language: ResumeLang | '' = langs.includes(viewLang) ? viewLang : (langs[0] ?? '')
 
   const track = library.tracks.find((x) => x.id === (studio.trackId || studio.jdAnalysis?.suggestedTrackId))
-  const bases = library.resumes.filter((r) => r.kind === 'base' && !r.archived && r.trackId === track?.id && r.language === language).sort((a, b) => b.version - a.version)
-  const base = bases.find((r) => r.id === studio.baseResumeId) ?? bases[0]
-  const tailoredFound = library.resumes.find((r) => r.id === studio.tailoredResumeId)
-  // A copy made for another language or track doesn't apply to the current choice.
-  const tailored = tailoredFound && tailoredFound.language === language && tailoredFound.trackId === track?.id ? tailoredFound : undefined
+  const resumesFor = (l: ResumeLang): LangResumes => {
+    const bases = basesFor(library.resumes, track?.id, l)
+    const base = bases.find((r) => r.id === (studio.baseIds[l] || studio.baseResumeId)) ?? bases[0]
+    // Copies made before "both" existed are found through the old single id, if they're this language.
+    const chosen = library.resumes.find((r) => r.id === (studio.tailoredIds[l] || studio.tailoredResumeId))
+    // Copies made on the Résumés page for this application count too; the newest one is used.
+    const found =
+      chosen?.language === l
+        ? chosen
+        : library.resumes.filter((r) => r.kind === 'tailored' && !r.archived && r.applicationId === job.id && r.language === l).sort((a, b) => b.createdAt - a.createdAt)[0]
+    // A copy made for another language doesn't apply to the current choice.
+    const tailored = found && found.language === l ? found : undefined
+    return { bases, base, tailored }
+  }
+  const perLang = { en: resumesFor('en'), zh: resumesFor('zh') }
+  const base = language ? perLang[language].base : undefined
+  const tailored = language ? perLang[language].tailored : undefined
 
   // Focused context: only the facts relevant to this job.
   const relevant = relevantFacts(facts, `${job.role} ${jd}`, 25)
@@ -98,10 +121,14 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
     setJd,
     market,
     source,
+    choice,
+    langs,
     language,
+    setViewLang,
     track,
     base,
     tailored,
+    perLang,
     factLines: relevant.map(factLine),
     relevant,
     profileNotes: [profile.basics, profile.preferences].filter((x) => x.trim()).join('\n\n'),
@@ -164,19 +191,39 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
 
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-white px-4 py-3 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">
         <span className="text-[13px] font-medium text-ink">{t('st.lang')}</span>
-        <Segmented<ResumeLang>
+        <Segmented<StudioLanguage>
           label={t('st.lang')}
           size="sm"
-          value={language || ('' as ResumeLang)}
+          value={choice || ('' as StudioLanguage)}
           onChange={(l) => setStudio((s) => ({ ...s, language: l, languageSet: true }))}
           options={[
-            { value: 'en', label: 'English' },
-            { value: 'zh', label: '中文' },
+            { value: 'zh', label: t('d.lang.zhOnly') },
+            { value: 'en', label: t('d.lang.enOnly') },
+            { value: 'both', label: t('d.lang.both') },
           ]}
         />
         <span className="w-full min-w-0 text-[12.5px] break-words text-ink-3 sm:w-auto sm:flex-1">
-          {rec !== 'undecided' && <span className="text-ink-2">{t('st.recLang', { lang: t(`d.lang.${rec}` as MessageKey) })} — </span>}
-          {rec === 'undecided' && !studio.language ? t('st.langUndecided') : recReason}
+          {manual ? (
+            <>
+              {t('st.langManual')}
+              {rec !== 'undecided' && rec !== choice && (
+                <span className="text-ink-2">
+                  {' '}
+                  {t('st.recLang', { lang: t(`d.lang.${rec}` as MessageKey) })} — {recReason}
+                </span>
+              )}
+              {studio.languageSet && (
+                <button type="button" onClick={() => setStudio((s) => ({ ...s, language: '', languageSet: false }))} className="ml-2 font-medium text-[#0071e3]">
+                  {t('st.langAuto')}
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {rec !== 'undecided' && <span className="text-ink-2">{t('st.recLang', { lang: t(`d.lang.${rec}` as MessageKey) })} — </span>}
+              {rec === 'undecided' && !choice ? t('st.langUndecided') : recReason}
+            </>
+          )}
         </span>
       </div>
 
