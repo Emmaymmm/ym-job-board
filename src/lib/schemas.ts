@@ -40,6 +40,10 @@ export const SearchOpportunitySchema = z.object({
   concern: z.string().describe('The most important gap or concern, or empty string.'),
   visa: z.enum(VISA_STATES).describe('Only likely_supported / likely_not_supported when the posting says so; otherwise unknown.'),
   fitEstimate: z.number().describe('Rough fit estimate 0–100. An estimate, not a measurement.'),
+  jd: z
+    .string()
+    .default('')
+    .describe('Full job description copied from the posting page, only when the request asks for it. Empty string if not asked for or the page could not be opened; never reconstructed.'),
 })
 export type SearchOpportunity = z.infer<typeof SearchOpportunitySchema>
 

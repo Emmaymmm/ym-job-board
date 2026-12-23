@@ -58,7 +58,8 @@ function strategyText(st: StrategyContext): string {
   ].join('\n')
 }
 
-export function searchPrompt(req: SearchRequest): string {
+/** `fullJd` is for external agents (Copy prompt), so the imported role can be tailored without pasting its JD again. */
+export function searchPrompt(req: SearchRequest, fullJd = false): string {
   return [
     block('candidate_profile', req.profile),
     block('instruction', req.instruction),
@@ -66,6 +67,9 @@ export function searchPrompt(req: SearchRequest): string {
     block('recent_feedback', req.feedback.join('\n')),
     block('exclude', req.exclude.join('\n')),
     `Find up to ${req.limit} currently open roles that fit this candidate${req.markets.length > 1 ? ', spread across the markets above' : ''}. ${replyIn(req.language)}`,
+    fullJd
+      ? 'For each role, open the posting page and copy its complete job description word for word into "jd" (responsibilities and requirements, in the original language, with line breaks as \\n). If you cannot open the page, leave "jd" empty and say so in "concern". Never write or guess a job description yourself.'
+      : 'Leave "jd" empty.',
   ].join('\n\n')
 }
 

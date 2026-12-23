@@ -213,7 +213,7 @@ export function fromSearchResult(r: SearchOpportunity, origin: 'ai_search' | 'ag
       sourceName: r.sourceName,
       sourceUrl: r.sourceUrl,
       postedDate: /^\d{4}-\d{2}-\d{2}$/.test(r.postedDate) ? r.postedDate : '',
-      jd: '',
+      jd: r.jd.trim(),
       notes: '',
     },
     origin,

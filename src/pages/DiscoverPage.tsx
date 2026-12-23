@@ -324,7 +324,7 @@ export function DiscoverPage(props: DiscoverPageProps) {
   }
 
   const copyPrompt = async () => {
-    if (await copyText(agentPrompt(SEARCH_SYSTEM, searchPrompt(searchRequest('', null)), z.toJSONSchema(SearchResultSchema)))) {
+    if (await copyText(agentPrompt(SEARCH_SYSTEM, searchPrompt(searchRequest('', null), true), z.toJSONSchema(SearchResultSchema)))) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     }
