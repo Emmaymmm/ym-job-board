@@ -25,16 +25,17 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function ReviewStep({ ctx }: { ctx: StudioCtx }) {
   const { t, locale } = useI18n()
   const { answers, facts, library } = useCareer()
-  const { job, opp, studio, setStudio, updateJob, base, tailored, language, market, source, jd } = ctx
-  const resume = tailored ?? base
-  const track = library.tracks.find((x) => x.id === resume?.trackId)
-  const flagged = resume ? allUnits(resume.sections).filter((u) => u.state === 'needs_review' || u.factChangedAt).length : 0
+  const { job, opp, studio, setStudio, updateJob, choice, langs, perLang, market, source, jd } = ctx
+  // One résumé per chosen language (two with "both").
+  const picked = langs.map((l) => ({ l, tailored: perLang[l].tailored, resume: perLang[l].tailored ?? perLang[l].base }))
+  const missing = picked.filter((p) => !p.resume)
+  const flagged = picked.reduce((n, p) => n + (p.resume ? allUnits(p.resume.sections).filter((u) => u.state === 'needs_review' || u.factChangedAt).length : 0), 0)
   const drafts = studio.materials.filter((m) => m.status === 'draft' && m.content.trim()).length
   const visa = opp?.visa ?? 'unknown'
   const applied = job.status !== 'wishlist' && job.status !== 'preparing'
 
   const open: string[] = [
-    !resume && t('fr.noResume'),
+    (!langs.length || missing.length > 0) && t('fr.noResume') + (missing.length && langs.length > 1 ? ` (${missing.map((p) => t(`d.lang.${p.l}` as MessageKey)).join(' / ')})` : ''),
     !jd.trim() && t('fr.noJd'),
     flagged > 0 && t('fr.needsReview', { n: flagged }),
     drafts > 0 && t('fr.drafts', { n: drafts }),
@@ -53,18 +54,31 @@ export function ReviewStep({ ctx }: { ctx: StudioCtx }) {
       </div>
 
       <Group>
-        <Row label={t('fr.resume')}>
-          {resume ? (
-            <>
-              {track?.name} — {resume.language.toUpperCase()} — {t(tailored ? 'fr.tailored' : 'fr.base')}
-              <span className="block truncate text-[12px] text-ink-3">{resume.name}</span>
-            </>
+        {(picked.length ? picked : [{ l: '', tailored: undefined, resume: undefined }]).map((p) => {
+          const track = library.tracks.find((x) => x.id === p.resume?.trackId)
+          return (
+            <Row key={p.l || 'none'} label={picked.length > 1 ? `${t('fr.resume')} · ${t(`d.lang.${p.l}` as MessageKey)}` : t('fr.resume')}>
+              {p.resume ? (
+                <>
+                  {track?.name} — {p.resume.language.toUpperCase()} — {t(p.tailored ? 'fr.tailored' : 'fr.base')}
+                  <span className="block truncate text-[12px] text-ink-3">{p.resume.name}</span>
+                </>
+              ) : (
+                <span className="text-ink-3">{t('fr.noResume')}</span>
+              )}
+            </Row>
+          )
+        })}
+        <Row label={t('fr.language')}>{choice ? t(`d.lang.${choice}` as MessageKey) : '—'}</Row>
+        <Row label={t('fr.resumeStatus')}>
+          {picked.some((p) => p.resume) ? (
+            <span className="flex flex-wrap gap-2">
+              {picked.map((p) => p.resume && <ResumeStatusTag key={p.l} status={resumeStatus(p.resume, facts)} />)}
+            </span>
           ) : (
-            <span className="text-ink-3">{t('fr.noResume')}</span>
+            '—'
           )}
         </Row>
-        <Row label={t('fr.language')}>{language ? t(`d.lang.${language}` as MessageKey) : '—'}</Row>
-        <Row label={t('fr.resumeStatus')}>{resume ? <ResumeStatusTag status={resumeStatus(resume, facts)} /> : '—'}</Row>
         <Row label={t('fr.materials')}>
           {studio.materials.length ? (
             <span className="flex flex-col">

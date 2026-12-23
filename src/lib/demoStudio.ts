@@ -98,7 +98,7 @@ export function demoJd(req: JdRequest): JdAnalysisResult {
     relevantProjects: related.filter((f) => f.category === 'project').map((f) => f.subject || f.text).slice(0, 4),
     suggestedTrackId: track && track.n > 0 ? track.t.id : (req.tracks[0]?.id ?? ''),
     trackReason: track && track.n > 0 ? `Demo: the JD mentions words associated with “${track.t.name}”.` : 'Demo: no track-specific words found; defaulting to the first track.',
-    suggestedLanguage: lang,
+    suggestedLanguage: lang === 'both' ? 'undecided' : lang,
     languageReason:
       req.job.market === 'my' ? 'Roles outside mainland China default to English.' : lang === 'zh' ? 'The JD is written mainly in Chinese.' : lang === 'en' ? 'The JD is written in English.' : 'The JD mixes Chinese and English.',
     stories: related.slice(0, 3).map((f) => f.text),
