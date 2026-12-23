@@ -18,34 +18,34 @@ export function splitLabel(text: string): { label: string; rest: string } | null
 
 const hasHead = (e: ResumeEntry) => [e.heading, e.subheading, e.dates].some((x) => x.trim())
 
+const isZh = (r: ResumeVersion) => r.language === 'zh'
+/** "LIEW YI MIN" → "Liew Yi Min"; mixed-case and Chinese names stay as typed. */
+const fileCase = (name: string) => (/[a-z]/.test(name) ? name : name.toLowerCase().replace(/(^|[\s-])[a-z]/g, (c) => c.toUpperCase()))
+
 /**
- * Readable, safe file names:
- *   tailored → Name_Company_Track_EN   base → Name_Track_Resume_EN
+ * The name a recruiter sees, without the company:
+ *   "Emma Liew Yi Min_Business Development Associate_Resume" / "柳仪敏_海外运营_简历"
+ * With both languages for one job, ENG_ / CN_ goes first.
  */
-export function exportFileName(resume: ResumeVersion, trackName: string, ext: string): string {
-  const part = (s: string) =>
-    s
-      .replace(/[\\/:*?"<>|]+/g, ' ')
-      .replace(/[\s—–·|,]+/g, '_')
-      .replace(/_+/g, '_')
-      .replace(/^_|_$/g, '')
-  const company = resume.kind === 'tailored' ? resume.name.split(' — ')[0] : ''
-  const pieces = resume.kind === 'tailored' ? [resume.sections.name, company, trackName] : [resume.sections.name, trackName, 'Resume']
-  const base = [...pieces.map(part), resume.language.toUpperCase()].filter(Boolean).join('_')
-  return `${base || 'Resume'}.${ext}`
+export function resumeFileBase(r: ResumeVersion, trackName: string, paired = false): string {
+  const part = (s: string) => s.replace(/[\\/:*?"<>|_]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const job = r.kind === 'tailored' ? r.role || trackName : trackName
+  return [paired ? (isZh(r) ? 'CN' : 'ENG') : '', fileCase(part(r.sections.name)), part(job), isZh(r) ? '简历' : 'Resume'].filter(Boolean).join('_')
 }
+
+export const exportFileName = (r: ResumeVersion, trackName: string, ext: string, paired = false) => `${resumeFileBase(r, trackName, paired)}.${ext}`
 
 export const resumeText = (r: ResumeVersion) => sectionsToText(r.sections, r.language)
 
 /** Self-contained, print-ready A4 HTML. Only the résumé — no app UI. */
-export const resumeHtml = (r: ResumeVersion): string => (r.template === 'modern' ? modernHtml(r) : classicHtml(r))
+export const resumeHtml = (r: ResumeVersion, title = r.name): string => (r.template === 'modern' ? modernHtml(r, title) : classicHtml(r, title))
 
 /**
  * Classic: centered name and contact rows, a solid rule under each heading,
  * entry rows as "company | role (centered) | dates (right)", "➤" bullets with
  * bold lead-in labels, optional photo top-right.
  */
-function classicHtml(r: ResumeVersion): string {
+function classicHtml(r: ResumeVersion, docTitle: string): string {
   const s = r.sections
   const zh = r.language === 'zh'
   const serif = `"Times New Roman", Times, "Liberation Serif", "Songti SC", STSong, SimSun, "Noto Serif CJK SC", serif`
@@ -73,7 +73,7 @@ function classicHtml(r: ResumeVersion): string {
   }
   const photo = s.photo ? `<img class="photo" src="${esc(s.photo)}" alt="">` : ''
   return `<!doctype html>
-<html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><title>${esc(r.name)}</title>
+<html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><title>${esc(docTitle)}</title>
 <style>
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -109,7 +109,7 @@ function classicHtml(r: ResumeVersion): string {
 </div></body></html>`
 }
 
-function modernHtml(r: ResumeVersion): string {
+function modernHtml(r: ResumeVersion, docTitle: string): string {
   const s = r.sections
   const lang = r.language
   const zh = lang === 'zh'
@@ -133,7 +133,7 @@ function modernHtml(r: ResumeVersion): string {
     )
     .filter(Boolean)
   return `<!doctype html>
-<html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><title>${esc(r.name)}</title>
+<html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><title>${esc(docTitle)}</title>
 <style>
   @page { size: A4; margin: 16mm 17mm 17mm; }
   * { box-sizing: border-box; }
@@ -171,16 +171,17 @@ function download(name: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function downloadHtml(r: ResumeVersion, trackName: string) {
-  download(exportFileName(r, trackName, 'html'), new Blob([resumeHtml(r)], { type: 'text/html;charset=utf-8' }))
+export function downloadHtml(r: ResumeVersion, trackName: string, paired = false) {
+  download(exportFileName(r, trackName, 'html', paired), new Blob([resumeHtml(r, resumeFileBase(r, trackName, paired))], { type: 'text/html;charset=utf-8' }))
 }
 
 /** Opens the print-ready page in its own window (no app UI); "Save as PDF" makes the PDF. Call from a click. */
-export function printResume(r: ResumeVersion) {
+export function printResume(r: ResumeVersion, trackName: string, paired = false) {
   const w = window.open('', '_blank')
   if (!w) throw new CodedError('export_failed')
   w.document.open()
-  w.document.write(resumeHtml(r))
+  // The page title becomes the suggested PDF file name.
+  w.document.write(resumeHtml(r, resumeFileBase(r, trackName, paired)))
   w.document.close()
   w.focus()
   setTimeout(() => w.print(), 300)
@@ -317,9 +318,9 @@ export async function buildDocx(r: ResumeVersion): Promise<Blob> {
   return Packer.toBlob(doc)
 }
 
-export async function downloadDocx(r: ResumeVersion, trackName: string) {
+export async function downloadDocx(r: ResumeVersion, trackName: string, paired = false) {
   try {
-    download(exportFileName(r, trackName, 'docx'), await buildDocx(r))
+    download(exportFileName(r, trackName, 'docx', paired), await buildDocx(r))
   } catch (e) {
     if (e instanceof CodedError) throw e
     throw new CodedError('export_failed', e instanceof Error ? e.message : undefined)
@@ -327,6 +328,6 @@ export async function downloadDocx(r: ResumeVersion, trackName: string) {
 }
 
 /** A portable copy of this résumé, to keep or to import on another computer. */
-export function downloadJson(r: ResumeVersion, trackName: string) {
-  download(exportFileName(r, trackName, 'json'), new Blob([JSON.stringify(resumeToFile(r), null, 2)], { type: 'application/json' }))
+export function downloadJson(r: ResumeVersion, trackName: string, paired = false) {
+  download(exportFileName(r, trackName, 'json', paired), new Blob([JSON.stringify(resumeToFile(r), null, 2)], { type: 'application/json' }))
 }

@@ -3,7 +3,7 @@ import { errorText, useI18n } from '../../i18n/context'
 import { copyText } from '../../lib/api'
 import { useCareer } from '../../career/context'
 import { downloadDocx, downloadHtml, downloadJson, exportFileName, printResume, resumeHtml, resumeText } from '../../lib/resumeExport'
-import type { ResumeVersion } from '../../lib/resumes'
+import { hasOtherLanguage, type ResumeVersion } from '../../lib/resumes'
 import { Button } from '../ui/Button'
 import { NavButton, Sheet } from '../ui/Sheet'
 
@@ -12,6 +12,7 @@ export function ExportActions({ resume }: { resume: ResumeVersion }) {
   const { t } = useI18n()
   const { library } = useCareer()
   const trackName = library.tracks.find((x) => x.id === resume.trackId)?.name ?? ''
+  const paired = hasOtherLanguage(resume, library.resumes)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const run = (fn: () => unknown) => {
@@ -25,18 +26,18 @@ export function ExportActions({ resume }: { resume: ResumeVersion }) {
   }
   return (
     <div>
-      <p className="mb-2 text-[12px] text-ink-3">{t('ex.exporting', { name: resume.name || exportFileName(resume, trackName, 'docx') })}</p>
+      <p className="mb-2 text-[12px] text-ink-3">{t('ex.exporting', { name: exportFileName(resume, trackName, 'pdf', paired) })}</p>
       <div className="flex flex-wrap gap-2">
-        <Button icon="doc" onClick={() => run(() => printResume(resume))}>
+        <Button icon="doc" onClick={() => run(() => printResume(resume, trackName, paired))}>
           {t('ex.pdf')}
         </Button>
-        <Button icon="download" onClick={() => run(() => downloadDocx(resume, trackName))}>
+        <Button icon="download" onClick={() => run(() => downloadDocx(resume, trackName, paired))}>
           {t('ex.docx')}
         </Button>
-        <Button variant="ghost" icon="download" onClick={() => run(() => downloadHtml(resume, trackName))}>
+        <Button variant="ghost" icon="download" onClick={() => run(() => downloadHtml(resume, trackName, paired))}>
           {t('ex.html')}
         </Button>
-        <Button variant="ghost" icon="download" onClick={() => run(() => downloadJson(resume, trackName))}>
+        <Button variant="ghost" icon="download" onClick={() => run(() => downloadJson(resume, trackName, paired))}>
           {t('ex.json')}
         </Button>
         <Button

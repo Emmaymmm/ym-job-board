@@ -118,6 +118,11 @@ export interface ResumeVersion {
   applicationId: string
   opportunityId: string
   baseResumeId: string
+  /** The job a tailored copy is for; missing on copies made before these were stored. */
+  company?: string
+  role?: string
+  /** English country name, e.g. "Singapore". */
+  country?: string
   sections: ResumeSections
   template: ResumeTemplate
   archived: boolean
@@ -253,6 +258,9 @@ export function parseResumeLibrary(raw: unknown): ResumeLibrary {
                 applicationId: str(v.applicationId),
                 opportunityId: str(v.opportunityId),
                 baseResumeId: str(v.baseResumeId),
+                ...(typeof v.company === 'string' ? { company: v.company } : {}),
+                ...(typeof v.role === 'string' ? { role: v.role } : {}),
+                ...(typeof v.country === 'string' ? { country: v.country } : {}),
                 sections: parseSections(v.sections),
                 template: v.template === 'modern' ? 'modern' : 'classic',
                 archived: v.archived === true,
@@ -347,8 +355,12 @@ export function flagFactChange(lib: ResumeLibrary, factId: string): ResumeLibrar
   }
 }
 
-/** "Company — Track — EN" */
-export const tailoredName = (company: string, trackName: string, lang: ResumeLang) => `${company} — ${trackName} — ${lang.toUpperCase()}`
+/** "Company — Role", shown in the library; language and country are shown beside it. */
+export const tailoredName = (company: string, role: string) => [company, role].map((x) => x.trim()).filter(Boolean).join(' — ')
+
+/** True when this application also has a résumé in the other language, so the file names need ENG / CN. */
+export const hasOtherLanguage = (r: ResumeVersion, all: ResumeVersion[]) =>
+  r.kind === 'tailored' && !!r.applicationId && all.some((x) => x.kind === 'tailored' && !x.archived && x.applicationId === r.applicationId && x.language !== r.language)
 
 /** Plain text, for copying and for AI context. */
 export function sectionsToText(s: ResumeSections, lang: ResumeLang): string {

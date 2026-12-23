@@ -1,3 +1,4 @@
+import { countryOf } from '../../lib/countries'
 import { useState } from 'react'
 import { useCareer } from '../../career/context'
 import { errorText, useI18n } from '../../i18n/context'
@@ -33,7 +34,7 @@ export function ResumeStep({ ctx }: { ctx: StudioCtx }) {
     if (tailored) return tailored
     if (!base) throw new CodedError('missing_resume')
     const version = library.resumes.filter((r) => r.kind === 'tailored' && r.applicationId === job.id).length + 1
-    const copy = makeTailoredCopy(base, { company: job.company, trackName: track?.name ?? '', applicationId: job.id, opportunityId: opp?.id ?? job.opportunityId ?? '', market: job.market, version })
+    const copy = makeTailoredCopy(base, { company: job.company, role: job.role, country: countryOf(job), applicationId: job.id, opportunityId: opp?.id ?? job.opportunityId ?? '', market: job.market, version })
     setLibrary((l) => ({ ...l, resumes: [...l.resumes, copy] }))
     setStudio((s) => ({ ...s, tailoredResumeId: copy.id }))
     return copy
