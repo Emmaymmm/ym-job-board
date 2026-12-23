@@ -14,6 +14,7 @@ import {
   type ApplicationProfile,
   type InboxItem,
 } from '../lib/applicationProfile'
+import { searchKeys } from '../lib/api'
 import { hostname, todayISO } from '../lib/format'
 import type { Opportunity } from '../lib/opportunities'
 import type { ApplicationMaterial } from '../lib/studio'
@@ -33,10 +34,12 @@ interface Deps {
   opportunities: Opportunity[]
   addJob: (input: JobInput) => string
   updateJobWith: (id: string, fn: (job: Job) => Partial<JobInput>) => void
+  /** 求职意向, sent with the sync so the extension can judge which jobs on a page fit. */
+  preferences?: string
 }
 
 /** App-side state of the Application Assistant: Application Profile, sync status, inbox, queued actions. */
-export function useApplicationAssistant({ jobs, opportunities, addJob, updateJobWith }: Deps) {
+export function useApplicationAssistant({ jobs, opportunities, addJob, updateJobWith, preferences = '' }: Deps) {
   const { t, lang } = useI18n()
   const { facts, answers, setAnswers, library } = useCareer()
   const { stories } = useInterviews()
@@ -95,7 +98,7 @@ export function useApplicationAssistant({ jobs, opportunities, addJob, updateJob
   const onSynced = useCallback((v: string, at: number) => setMeta((m) => ({ ...m, syncedVersion: v, syncedAt: at })), [setMeta])
   const { extension, sync } = useExtensionBridge(onActions, onSynced)
 
-  const syncNow = useCallback(() => sync(buildAutofillProfile(content)), [sync, content])
+  const syncNow = useCallback(() => sync(buildAutofillProfile(content), { deepseekKey: searchKeys().deepseek, preferences: preferences.trim().slice(0, 3000) }), [sync, content, preferences])
 
   const saveProfile = useCallback((p: ApplicationProfile) => setAppProfile({ ...p, confirmedAt: Date.now() }), [setAppProfile])
 

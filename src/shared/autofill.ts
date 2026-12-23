@@ -142,9 +142,16 @@ export type PendingAction =
   | { id: string; at: number; kind: 'profile_update'; field: string; label: string; from: string; to: string }
   | { id: string; at: number; kind: 'answer_update'; key: string; market: Market | 'any'; label: string; from: string; to: string }
 
+export interface ScanContext {
+  deepseekKey: string
+  /** 求职意向 / job preferences from the Profile page. */
+  preferences: string
+}
+
 export type AppMessage =
   | { source: typeof APP_SOURCE; type: 'hello' }
-  | { source: typeof APP_SOURCE; type: 'sync'; profile: AutofillProfile }
+  /** `scan`: what the panel's "Scan this page" needs — the user's own DeepSeek key and job preferences (kept only in the extension). */
+  | { source: typeof APP_SOURCE; type: 'sync'; profile: AutofillProfile; scan?: ScanContext }
   | { source: typeof APP_SOURCE; type: 'ack'; actionIds: string[]; created?: Array<{ actionId: string; applicationId: string }> }
 
 export type ExtMessage =

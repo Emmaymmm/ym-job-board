@@ -1,7 +1,7 @@
 // The side panel talks to three things through these interfaces, so the same
 // panel runs in the extension (chrome.* messaging) and in the local test harness.
 import type { ApplicationAnswersRequest, ApplicationAnswersResult } from '../../../src/lib/schemas'
-import type { AutofillProfile, Lang, PendingAction } from '../../../src/shared/autofill'
+import type { AutofillProfile, Lang, PendingAction, ScanContext } from '../../../src/shared/autofill'
 import type { AssistContext, FieldState, PageSnapshot } from '../core/types'
 
 export interface PageTransport {
@@ -32,7 +32,7 @@ export interface Settings {
   formatterUrl: string
 }
 
-export const DEFAULT_SETTINGS: Settings = { language: 'auto', fillMode: 'confirmed_only', autoOpenPanel: true, showConfidence: true, appUrl: 'http://localhost:5173', formatterUrl: '' }
+export const DEFAULT_SETTINGS: Settings = { language: 'auto', fillMode: 'confirmed_only', autoOpenPanel: true, showConfidence: true, appUrl: 'https://emmaymmm.github.io/ym-job-board/preview/10/', formatterUrl: '' }
 
 /** One lightweight record per application page — field states only, never DOM snapshots or values. */
 export interface AssistSession {
@@ -59,9 +59,11 @@ export interface ExtState {
   /** create_application action id → page url key, until the app reports the new id. */
   pendingCreates: Record<string, string>
   sessions: Record<string, AssistSession>
+  /** For "Scan this page": DeepSeek key and job preferences (synced from the app, or the key typed in the panel). */
+  scan: ScanContext
 }
 
-export const emptyState = (): ExtState => ({ schema: STORE_SCHEMA, profile: null, syncedAt: 0, settings: DEFAULT_SETTINGS, links: {}, pendingActions: [], pendingCreates: {}, sessions: {} })
+export const emptyState = (): ExtState => ({ schema: STORE_SCHEMA, profile: null, syncedAt: 0, settings: DEFAULT_SETTINGS, links: {}, pendingActions: [], pendingCreates: {}, sessions: {}, scan: { deepseekKey: '', preferences: '' } })
 
 export interface ExtStore {
   get: () => Promise<ExtState>

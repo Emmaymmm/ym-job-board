@@ -7,7 +7,7 @@ function migrate(raw: unknown): ExtState {
   const base = emptyState()
   if (!raw || typeof raw !== 'object') return base
   const r = raw as Partial<ExtState>
-  return { ...base, ...r, schema: STORE_SCHEMA, settings: { ...base.settings, ...(r.settings ?? {}) } }
+  return { ...base, ...r, schema: STORE_SCHEMA, settings: { ...base.settings, ...(r.settings ?? {}) }, scan: { ...base.scan, ...(r.scan ?? {}) } }
 }
 
 export const chromeStore: ExtStore = {

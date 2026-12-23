@@ -1,3 +1,4 @@
+import { basesFor } from '../lib/studioBases'
 import { useState } from 'react'
 import { useCareer } from '../career/context'
 import { JdStep } from '../components/studio/JdStep'
@@ -91,12 +92,17 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
 
   const track = library.tracks.find((x) => x.id === (studio.trackId || studio.jdAnalysis?.suggestedTrackId))
   const resumesFor = (l: ResumeLang): LangResumes => {
-    const bases = library.resumes.filter((r) => r.kind === 'base' && !r.archived && r.trackId === track?.id && r.language === l).sort((a, b) => b.version - a.version)
+    const bases = basesFor(library.resumes, track?.id, l)
     const base = bases.find((r) => r.id === (studio.baseIds[l] || studio.baseResumeId)) ?? bases[0]
     // Copies made before "both" existed are found through the old single id, if they're this language.
-    const found = library.resumes.find((r) => r.id === (studio.tailoredIds[l] || studio.tailoredResumeId))
-    // A copy made for another language or track doesn't apply to the current choice.
-    const tailored = found && found.language === l && found.trackId === track?.id ? found : undefined
+    const chosen = library.resumes.find((r) => r.id === (studio.tailoredIds[l] || studio.tailoredResumeId))
+    // Copies made on the Résumés page for this application count too; the newest one is used.
+    const found =
+      chosen?.language === l
+        ? chosen
+        : library.resumes.filter((r) => r.kind === 'tailored' && !r.archived && r.applicationId === job.id && r.language === l).sort((a, b) => b.createdAt - a.createdAt)[0]
+    // A copy made for another language doesn't apply to the current choice.
+    const tailored = found && found.language === l ? found : undefined
     return { bases, base, tailored }
   }
   const perLang = { en: resumesFor('en'), zh: resumesFor('zh') }
