@@ -60,7 +60,7 @@ export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; r
   // Start from what the user sees in the A4 editor when that is newer than the library text.
   const sections = cloneSections(currentSections(base))
   for (const u of allUnits(sections)) if (u.state === 'confirmed') u.state = 'draft'
-  if (opts.country === 'Singapore') sections.contact = withoutPlace(sections.contact, /shanghai|上海/i)
+  if (opts.country === 'Singapore') sections.contact = nationalityOnly(sections.contact)
   return {
     ...base,
     id: crypto.randomUUID(),
@@ -85,17 +85,25 @@ export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; r
   }
 }
 
+const PLACE = /shanghai|上海|malaysia|马来西亚|amsterdam|阿姆斯特丹/i
+
 /**
- * Drops one place from the header's location (e.g. Shanghai on a Singapore application):
- * "Malaysia; Shanghai,China; Amsterdam" → "Malaysia; Amsterdam". Other contact parts stay.
+ * Singapore applications: the header's location becomes the nationality only
+ * ("Malaysia; Shanghai,China; Amsterdam" → "Malaysian"; 上海 → 马来西亚籍). Other contact parts stay.
  */
-export function withoutPlace(contact: string, place: RegExp): string {
+export function nationalityOnly(contact: string): string {
+  let done = false
   return contact
     .split('\n')
     .map((line) =>
       line
         .split(/\s+\|\s+/)
-        .map((part) => (place.test(part) ? part.split(/\s*[;；·]\s*/).filter((x) => !place.test(x)).join('; ') : part))
+        .map((part) => {
+          if (!PLACE.test(part) || /@|https?:|\.io\b|\.com\b/i.test(part)) return part
+          if (done) return ''
+          done = true
+          return /[\u4e00-\u9fff]/.test(part) ? '马来西亚籍' : 'Malaysian'
+        })
         .filter((part) => part.trim())
         .join(' | '),
     )
