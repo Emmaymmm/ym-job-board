@@ -4,8 +4,7 @@ import { useI18n } from '../../i18n/context'
 import type { MessageKey } from '../../i18n/en'
 import { todayISO } from '../../lib/format'
 import { newAutoApply, withPositionIds, type AutoApply } from '../../lib/autoApply'
-import { currentSections } from '../../lib/forge'
-import { tailorInputs } from '../../lib/tailor'
+import { makeTailoredCopy, tailorInputs } from '../../lib/tailor'
 import { Button, Spinner } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import type { StudioCtx } from './types'
@@ -41,7 +40,10 @@ export function OneTapRunner({ ctx }: { ctx: StudioCtx }) {
       if (!a.request) {
         const bases = Object.fromEntries(langs.flatMap((l) => (perLang[l].base ? [[l, perLang[l].base!.id]] : [])))
         // The run reads these lines; position ids still match the copy made from the same content.
-        const inputs = Object.fromEntries(langs.flatMap((l) => (perLang[l].base ? [[l, tailorInputs(withPositionIds(currentSections(perLang[l].base!)))]] : [])))
+        // Built from the copy the app will make (same content and line states as that copy).
+        const linesOf = (b: NonNullable<(typeof perLang)['en']['base']>) =>
+          tailorInputs(withPositionIds(makeTailoredCopy(b, { company: job.company, role: job.role, country: '', applicationId: job.id, opportunityId: '', market: job.market, version: 1 }).sections))
+        const inputs = Object.fromEntries(langs.flatMap((l) => (perLang[l].base ? [[l, linesOf(perLang[l].base!)]] : [])))
         updateJob({ autoApply: { ...a, tailorBy: 'claude', request: { langs: langs.filter((l) => bases[l]), bases, trackId: track?.id ?? '', inputs }, note: '', updatedAt: Date.now() } })
       }
       return

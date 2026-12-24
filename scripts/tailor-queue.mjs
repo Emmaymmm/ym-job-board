@@ -55,8 +55,13 @@ const positional = (s) => ({
   ...Object.fromEntries(['experience', 'projects', 'education'].map((k) => [k, (s[k] ?? []).map((e, i) => ({ ...e, id: `${SHORT[k]}-${i}`, units: (e.units ?? []).map((u, j) => ({ ...u, id: `${SHORT[k]}-${i}-${j}` })) }))])),
   skills: (s.skills ?? []).map((u, i) => ({ ...u, id: `skill-${i}` })),
 })
-/** The lines the app saved with the request (the base's current A4 content), else the library text. */
-const linesFor = (j, l, base) => j.autoApply.request.inputs?.[l] ?? (base ? inputs(positional(base.sections)) : null)
+/** As in makeTailoredCopy: in a new copy, lines confirmed on the base start as drafts; locked stays protected. */
+const asCopy = (s) => {
+  const d = (u) => (u.state === 'confirmed' ? { ...u, state: 'draft' } : u)
+  return { ...s, summary: d(s.summary), skills: (s.skills ?? []).map(d), ...Object.fromEntries(['experience', 'projects', 'education'].map((k) => [k, (s[k] ?? []).map((e) => ({ ...e, units: (e.units ?? []).map(d) }))])) }
+}
+/** The lines the app saved with the request (the copy it will make, A4 content included), else the library text. */
+const linesFor = (j, l, base) => j.autoApply.request.inputs?.[l] ?? (base ? inputs(positional(asCopy(base.sections))) : null)
 
 const waiting = jobs.filter((j) => j.autoApply?.state === 'tailoring' && j.autoApply.tailorBy === 'claude' && j.autoApply.request?.langs?.length)
 const answered = (j, l) => results.some((r) => r.jobId === j.id && r.requestedAt === j.autoApply.requestedAt && r.language === l)
