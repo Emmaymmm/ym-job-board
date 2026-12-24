@@ -3,7 +3,7 @@
 // The job board sends a résumé in (`rf:load`) and saves Forge's copy back on every change
 // (`rf:change`). The Forge copy is kept on the résumé as `forge`, so layout, photo crop and
 // wording edits made there survive; the library's structured sections are left untouched.
-import { contactLines, emptySections, newEntry, newUnit, sectionOrder, sectionTitle, type ResumeSections, type ResumeVersion } from './resumes'
+import { allUnits, contactLines, emptySections, newEntry, newUnit, sectionOrder, sectionTitle, type ResumeSections, type ResumeUnit, type ResumeVersion } from './resumes'
 
 /** Forge's own résumé JSON; stored as-is and only read by Forge. */
 export type ForgeDoc = Record<string, unknown>
@@ -79,13 +79,23 @@ function sectionKind(title: string): 'education' | 'projects' | 'experience' {
  * The A4 editor's copy turned back into library sections, so tailoring starts from what the
  * user actually sees and edits there. Wording (including **bold**) is kept as written.
  */
-export function fromForgeDoc(doc: ForgeDoc): ResumeSections {
+/**
+ * Library sections from an A4 doc. A line whose text matches a unit in `like` (the résumé's library text)
+ * keeps that unit's state and fact links, so what the user confirmed or locked there stays protected;
+ * every other line starts as a draft, which tailoring may rewrite.
+ */
+export function fromForgeDoc(doc: ForgeDoc, like?: ResumeSections): ResumeSections {
+  const known = new Map<string, ResumeUnit>()
+  if (like) for (const u of allUnits(like)) if (u.text.trim()) known.set(norm(u.text), u)
   const s = emptySections()
   const p = (doc.profile && typeof doc.profile === 'object' ? doc.profile : {}) as Record<string, unknown>
   s.name = fstr(p.name).trim()
   s.contact = [[fstr(p.phone), fstr(p.email), fstr(p.location), fstr(p.website)].map((x) => x.trim()).filter(Boolean).join(' | '), fstr(p.status).trim()].filter(Boolean).join('\n')
   if (fstr(p.photo).startsWith('data:image/')) s.photo = fstr(p.photo)
-  const unit = (text: string) => newUnit(text.trim(), 'confirmed')
+  const unit = (text: string) => {
+    const k = known.get(norm(text))
+    return newUnit(text.trim(), k?.state ?? 'draft', k?.sourceFactIds ?? [])
+  }
   for (const sec of farr(doc.sections)) {
     if (sec.hidden === true) continue
     const title = fstr(sec.title).trim()
@@ -114,4 +124,7 @@ export function fromForgeDoc(doc: ForgeDoc): ResumeSections {
 export const forgeIsNewer = (r: ResumeVersion) => !!r.forge && (r.forgeUpdatedAt ?? 0) > r.updatedAt
 
 /** The base's current content: the A4 editor's version when that is newer, else the library text. */
-export const currentSections = (r: ResumeVersion): ResumeSections => (forgeIsNewer(r) ? fromForgeDoc(r.forge!) : r.sections)
+export const currentSections = (r: ResumeVersion): ResumeSections => (forgeIsNewer(r) ? fromForgeDoc(r.forge!, r.sections) : r.sections)
+
+/** Same text, ignoring **bold** marks, link markup and spacing. */
+const norm = (t: string) => t.replace(/\*\*/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim().toLowerCase()
