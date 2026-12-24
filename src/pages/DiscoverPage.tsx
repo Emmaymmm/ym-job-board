@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { newAutoApply } from '../lib/autoApply'
+import { useCareer } from '../career/context'
 import { z } from 'zod'
 import { AddOpportunitySheet, type AddMode } from '../components/discover/AddOpportunitySheet'
 import { FeedbackChips } from '../components/discover/FeedbackChips'
@@ -148,6 +149,7 @@ export function DiscoverPage(props: DiscoverPageProps) {
   const { profileMarkdown, profileEmpty, jobs, opportunities, setOpportunities, addApplication, onOpenProfile, onOpenSettings, onOpenTracker, onOpenStudio, updateJobWith } = props
   const { t, lang } = useI18n()
   const { settings, market } = useMarket()
+  const { mode: aiMode } = useCareer()
 
   // A. Market tab follows the header until changed here; All shows both markets.
   const [tabChoice, setTabChoice] = useState<{ forMarket: Market; tab: Tab }>({ forMarket: market, tab: market })
@@ -245,7 +247,15 @@ export function DiscoverPage(props: DiscoverPageProps) {
    */
   const oneTap = (o: Opportunity) => {
     const id = prepare(o)
-    updateJobWith(id, (j) => (j.autoApply ? {} : { autoApply: newAutoApply(j.link || o.sourceUrl, j.source || o.sourceName) }))
+    updateJobWith(id, (j) =>
+      j.autoApply
+        ? {}
+        : {
+            autoApply: { ...newAutoApply(j.link || o.sourceUrl, j.source || o.sourceName), tailorBy: aiMode === 'claude' ? 'app' : 'claude' },
+            // Without an API key the scheduled run tailors; the demo rules must not.
+            ...(aiMode !== 'claude' && j.studio ? { studio: { ...j.studio, autoTailor: false } } : {}),
+          },
+    )
     onOpenStudio(id)
   }
 

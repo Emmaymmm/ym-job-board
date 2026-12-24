@@ -35,7 +35,7 @@ export function ApplyQueue({ jobs, onOpen }: { jobs: Job[]; onOpen: (jobId: stri
       <div className="grid gap-2 sm:grid-cols-2">
         {rows.slice(0, 8).map((j) => {
           const a = j.autoApply!
-          const label = a.state === 'confirmed' || a.state === 'needs_you' ? t(`ot.state.${a.state}.${a.submitBy}` as MessageKey) : t(`ot.state.${a.state}` as MessageKey)
+          const label = a.state === 'tailoring' && a.tailorBy === 'claude' ? t('ot.state.queued') : a.state === 'confirmed' || a.state === 'needs_you' ? t(`ot.state.${a.state}.${a.submitBy}` as MessageKey) : t(`ot.state.${a.state}` as MessageKey)
           return (
             <button key={j.id} type="button" onClick={() => onOpen(j.id)} className="flex min-h-14 min-w-0 items-center gap-3 rounded-xl bg-white px-3 py-2.5 text-left shadow-[0_0_0_1px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_16px_-6px_rgba(0,0,0,0.1)]">
               <span className="min-w-0 flex-1">

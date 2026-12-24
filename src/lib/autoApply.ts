@@ -25,6 +25,69 @@ export interface AutoApply {
   /** Why it waits for the user, or what went wrong, in plain words. */
   note: string
   updatedAt: number
+  /**
+   * Who tailors: the app itself (an Anthropic API key is set), or Claude's scheduled run
+   * (no key), which reads `request` from the synced data and answers in CLAUDE_RESULTS_KEY.
+   */
+  tailorBy?: 'app' | 'claude'
+  request?: TailorRequestSpec
+}
+
+/** What the scheduled run needs to tailor without the Studio: languages and the base résumé of each. */
+export interface TailorRequestSpec {
+  langs: ('en' | 'zh')[]
+  bases: Partial<Record<'en' | 'zh', string>>
+  trackId: string
+}
+
+/** Written only by Claude's scheduled run (synced down, never uploaded by the app). */
+export const CLAUDE_RESULTS_KEY = 'ym-job-board:claude-results'
+
+/** One tailoring answer from the scheduled run, for one application and language. */
+export interface ClaudeResult {
+  id: string
+  jobId: string
+  /** The request it answers (autoApply.requestedAt), so an old answer never lands on a new request. */
+  requestedAt: number
+  language: 'en' | 'zh'
+  baseResumeId: string
+  result: {
+    strategy: string
+    experienceOrder: string[]
+    projectOrder: string[]
+    rewrites: { unitId: string; text: string; reason: string; requirement: string }[]
+    deemphasize: { unitId: string; reason: string }[]
+    missingFacts: { factId: string; reason: string }[]
+  }
+  createdAt: number
+}
+
+export function parseClaudeResults(raw: unknown): ClaudeResult[] {
+  if (!Array.isArray(raw)) return []
+  const arr = (v: unknown) => (Array.isArray(v) ? v : [])
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  return raw.flatMap((r) => {
+    if (!r || typeof r !== 'object' || typeof r.jobId !== 'string' || (r.language !== 'en' && r.language !== 'zh') || !r.result) return []
+    const x = r.result
+    return [
+      {
+        id: str(r.id) || `${r.jobId}:${r.language}:${r.requestedAt}`,
+        jobId: r.jobId,
+        requestedAt: Number(r.requestedAt) || 0,
+        language: r.language,
+        baseResumeId: str(r.baseResumeId),
+        result: {
+          strategy: str(x.strategy),
+          experienceOrder: arr(x.experienceOrder).filter((v: unknown) => typeof v === 'string'),
+          projectOrder: arr(x.projectOrder).filter((v: unknown) => typeof v === 'string'),
+          rewrites: arr(x.rewrites).filter((w: { unitId?: unknown; text?: unknown }) => typeof w?.unitId === 'string' && typeof w?.text === 'string').map((w: Record<string, unknown>) => ({ unitId: str(w.unitId), text: str(w.text), reason: str(w.reason), requirement: str(w.requirement) })),
+          deemphasize: [],
+          missingFacts: [],
+        },
+        createdAt: Number(r.createdAt) || 0,
+      } satisfies ClaudeResult,
+    ]
+  })
 }
 
 /** The site the application is submitted on, from the job's link (and source name). */
@@ -79,5 +142,17 @@ export function parseAutoApply(raw: unknown): AutoApply | undefined {
     submittedAt: num(r.submittedAt),
     note: typeof r.note === 'string' ? r.note : '',
     updatedAt: num(r.updatedAt),
+    ...(r.tailorBy === 'claude' || r.tailorBy === 'app' ? { tailorBy: r.tailorBy } : {}),
+    ...(parseRequest(r.request) ? { request: parseRequest(r.request) } : {}),
   }
+}
+
+function parseRequest(raw: unknown): TailorRequestSpec | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  const langs = Array.isArray(r.langs) ? r.langs.filter((l): l is 'en' | 'zh' => l === 'en' || l === 'zh') : []
+  if (!langs.length) return undefined
+  const b = r.bases && typeof r.bases === 'object' ? (r.bases as Record<string, unknown>) : {}
+  const bases = Object.fromEntries(langs.filter((l) => typeof b[l] === 'string' && b[l]).map((l) => [l, b[l] as string]))
+  return { langs, bases, trackId: typeof r.trackId === 'string' ? r.trackId : '' }
 }

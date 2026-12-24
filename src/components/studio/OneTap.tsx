@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useCareer } from '../../career/context'
 import { useI18n } from '../../i18n/context'
 import type { MessageKey } from '../../i18n/en'
 import { todayISO } from '../../lib/format'
@@ -13,7 +14,8 @@ import type { StudioCtx } from './types'
  */
 export function OneTapRunner({ ctx }: { ctx: StudioCtx }) {
   const { t } = useI18n()
-  const { job, studio, setStudio, updateJob, jd, langs, perLang, autoTailor, goto } = ctx
+  const { mode } = useCareer()
+  const { job, studio, setStudio, updateJob, jd, langs, perLang, autoTailor, goto, track } = ctx
   const a = job.autoApply
   const waiting = a?.state === 'tailoring'
   const untailored = langs.filter((l) => !perLang[l].tailored)
@@ -21,10 +23,25 @@ export function OneTapRunner({ ctx }: { ctx: StudioCtx }) {
   // Why tailoring can't go on by itself; the user sorts it out on Review.
   const stuck = !jd.trim() ? t('err.missing_jd') : !langs.length ? t('ot.noLang') : autoTailor.error || (missing.length && !untailored.some((l) => perLang[l].base) ? missing.map((l) => t('ot.noBase', { lang: t(`d.lang.${l}` as MessageKey) })).join(' ') : '')
   const finished = !studio.autoTailor && (studio.autoTailoredAt > 0 || !untailored.length)
-  const key = `${waiting}:${studio.autoTailor}:${finished}:${autoTailor.running ?? ''}:${stuck}`
+  // Without an API key, Claude's scheduled run tailors instead (see lib/autoApply.ts).
+  const byClaude = a?.tailorBy === 'claude' || (mode === 'demo' && a?.tailorBy !== 'app')
+  const key = `${waiting}:${studio.autoTailor}:${finished}:${autoTailor.running ?? ''}:${stuck}:${mode}:${byClaude}:${!!a?.request}`
 
   useEffect(() => {
-    if (!waiting || !a) return
+    if (!waiting || !a || mode === 'loading') return
+    if (byClaude) {
+      if (studio.autoTailor) setStudio((s) => ({ ...s, autoTailor: false }))
+      if (finished && studio.autoTailoredAt > 0) return
+      if (stuck) {
+        updateJob({ autoApply: { ...a, state: 'review', note: stuck, updatedAt: Date.now() } })
+        return goto('review')
+      }
+      if (!a.request) {
+        const bases = Object.fromEntries(langs.flatMap((l) => (perLang[l].base ? [[l, perLang[l].base!.id]] : [])))
+        updateJob({ autoApply: { ...a, tailorBy: 'claude', request: { langs: langs.filter((l) => bases[l]), bases, trackId: track?.id ?? '' }, note: '', updatedAt: Date.now() } })
+      }
+      return
+    }
     // A request on an application that wasn't approved yet: approve tailoring now.
     if (!studio.autoTailor && !finished) return setStudio((s) => ({ ...s, autoTailor: true }))
     if (autoTailor.running) return
@@ -74,12 +91,18 @@ export function OneTapPanel({ ctx, blocked }: { ctx: StudioCtx; blocked: boolean
         </>
       )}
 
-      {a?.state === 'tailoring' && (
-        <p className="flex items-center gap-2 text-[13px] text-ink-2">
-          <Spinner />
-          {t('ot.tailoring')}
-        </p>
-      )}
+      {a?.state === 'tailoring' &&
+        (a.tailorBy === 'claude' ? (
+          <p className="flex items-start gap-2 text-[13px] leading-relaxed text-ink-2">
+            <Icon name="clock" className="mt-0.5 size-4 shrink-0 text-ink-3" />
+            {t('ot.queuedForClaude')}
+          </p>
+        ) : (
+          <p className="flex items-center gap-2 text-[13px] text-ink-2">
+            <Spinner />
+            {t('ot.tailoring')}
+          </p>
+        ))}
 
       {a?.state === 'review' && (
         <>

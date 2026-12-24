@@ -798,6 +798,8 @@ export const en = {
   'ed.body': "Your jobs and résumés are on your other devices. Connect Cloud Sync once to bring them here.",
   'ed.standalone': "The app on your Home Screen keeps its data apart from Safari, so connect it here too.",
   'ed.action': "Set up Cloud Sync",
+  'ot.queuedForClaude': "Queued. Claude tailors your résumé to this JD on its next hourly run, then this asks you to check it. You can close the app meanwhile.",
+  'ot.state.queued': "Waiting for Claude",
   'ot.tap': 'Apply for me',
   'ot.title': 'One-tap apply',
   'ot.intro': 'Claude tailors your résumé to this JD. You check it and confirm, and then Claude applies from your computer.',

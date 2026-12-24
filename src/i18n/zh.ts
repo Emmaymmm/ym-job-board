@@ -800,6 +800,8 @@ export const zh: Record<MessageKey, string> = {
   'ed.body': "你的岗位和简历在其他设备上。连接一次云同步，这里就能看到。",
   'ed.standalone': "主屏幕上的 app 和 Safari 的数据是分开的，在这里也要连接一次。",
   'ed.action': "设置云同步",
+  'ot.queuedForClaude': "已排队。Claude 每小时会运行一次，下次运行时会按这个 JD 改好简历，改好后这里会请你确认。现在可以先关掉 app。",
+  'ot.state.queued': "等 Claude 定制",
   'ot.tap': '一键投递',
   'ot.title': '一键投递',
   'ot.intro': 'Claude 先按这个 JD 改好你的简历，你看过点确认，Claude 再用你的电脑去投。',
