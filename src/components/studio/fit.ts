@@ -19,8 +19,9 @@ const cut = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n).trimEnd()}�
 const evidence = (x: { requirement: string; evidence: string }) => (x.evidence ? `${x.requirement} — “${cut(x.evidence)}”` : x.requirement)
 
 /** Share of requirements with matching experience, partial matches counting half. */
-export function estimateFit(a: Pick<JdAnalysis, 'strong' | 'partial' | 'gaps' | 'unknowns'>): number | null {
-  const total = a.strong.length + a.partial.length + a.gaps.length + a.unknowns.length
+export function estimateFit(a: Pick<JdAnalysis, 'strong' | 'partial' | 'gaps' | 'unknowns' | 'engine'>): number | null {
+  // The keyword matcher puts unmatched requirements under unknowns; Claude puts things the JD doesn't say there.
+  const total = a.strong.length + a.partial.length + a.gaps.length + (a.engine === 'demo' ? a.unknowns.length : 0)
   if (!total) return null
   return Math.round((100 * (a.strong.length + 0.5 * a.partial.length)) / total)
 }
