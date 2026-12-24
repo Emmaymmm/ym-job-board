@@ -60,6 +60,7 @@ export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; r
   // Start from what the user sees in the A4 editor when that is newer than the library text.
   const sections = cloneSections(currentSections(base))
   for (const u of allUnits(sections)) if (u.state === 'confirmed') u.state = 'draft'
+  if (opts.country === 'Singapore') sections.contact = withoutPlace(sections.contact, /shanghai|上海/i)
   return {
     ...base,
     id: crypto.randomUUID(),
@@ -82,6 +83,24 @@ export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; r
     createdAt: now,
     updatedAt: now,
   }
+}
+
+/**
+ * Drops one place from the header's location (e.g. Shanghai on a Singapore application):
+ * "Malaysia; Shanghai,China; Amsterdam" → "Malaysia; Amsterdam". Other contact parts stay.
+ */
+export function withoutPlace(contact: string, place: RegExp): string {
+  return contact
+    .split('\n')
+    .map((line) =>
+      line
+        .split(/\s+\|\s+/)
+        .map((part) => (place.test(part) ? part.split(/\s*[;；·]\s*/).filter((x) => !place.test(x)).join('; ') : part))
+        .filter((part) => part.trim())
+        .join(' | '),
+    )
+    .filter((line) => line.trim())
+    .join('\n')
 }
 
 /** Moves whole entries between Projects and Experience (e.g. contract work for a Singapore job); units keep their ids. */
