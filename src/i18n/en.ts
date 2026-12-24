@@ -1714,6 +1714,20 @@ export const en = {
   'rs.detail': "Edit line by line, or tailor again",
   'rs.hideDetail': "Hide the editor",
   'jd.missing': "Missing JD",
+  'mail.title': 'From your email',
+  'mail.sub': 'Claude reads your job emails every hour and updates the board. It never replies or deletes.',
+  'mail.pending': 'Check these',
+  'mail.pendingHint': "Claude isn't sure which application these emails are about.",
+  'mail.pick': 'Which application?',
+  'mail.addNew': 'Add as new',
+  'mail.ignore': 'Ignore',
+  'mail.recent': 'Updated from email',
+  'mail.added': 'Added',
+  'mail.undo': 'Undo',
+  'mail.remove': 'Remove',
+  'mail.showAll': 'Show all {n}',
+  'mail.showLess': 'Show less',
+  'mail.from': 'from {box}',
 }
 
 export type MessageKey = keyof typeof en
