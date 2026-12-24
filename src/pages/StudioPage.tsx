@@ -7,11 +7,12 @@ import { ResumeStep } from '../components/studio/ResumeStep'
 import { ReviewStep } from '../components/studio/ReviewStep'
 import { OneTapRunner } from '../components/studio/OneTap'
 import type { LangResumes, StudioCtx, StudioStep } from '../components/studio/types'
+import { useAutoTailor, useTailor } from '../components/studio/useTailor'
 import { kindLabel } from '../components/discover/labels'
 import { ProposalActions } from '../components/resume/ResumeEditor'
 import { AiModeBadge } from '../components/ui/AiModeBadge'
 import { useAssistant } from '../assistant/context'
-import { Button } from '../components/ui/Button'
+import { Button, Spinner } from '../components/ui/Button'
 import { Icon } from '../components/ui/Icon'
 import { Segmented } from '../components/ui/Segmented'
 import { errorText, useI18n } from '../i18n/context'
@@ -46,25 +47,29 @@ const STEPS: StudioStep[] = ['overview', 'jd', 'resume', 'materials', 'review']
  * Application Studio: one focused workspace per application. AI prepares;
  * the user reviews, opens the original posting, applies and marks Applied.
  */
-export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOpportunities, profile, onBack, onOpenLibrary, onOpenAssistant }: StudioPageProps) {
+export function StudioPage(props: StudioPageProps) {
+  const { t } = useI18n()
+  const job = props.jobs.find((j) => j.id === props.jobId)
+  if (!job) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 pt-12 text-center sm:px-8">
+        <p className="text-[14px] text-ink-2">{t('st.notFound')}</p>
+        <Button className="mt-4" onClick={props.onBack}>
+          {t('st.back')}
+        </Button>
+      </div>
+    )
+  }
+  return <StudioWorkspace {...props} job={job} />
+}
+
+function StudioWorkspace({ job, updateJobWith, opportunities, setOpportunities, profile, onBack, onOpenLibrary, onOpenAssistant }: StudioPageProps & { job: Job }) {
   const assistant = useAssistant()
   const [assistNote, setAssistNote] = useState('')
   const { t, lang } = useI18n()
   const { library, facts } = useCareer()
   const [step, setStep] = useState<StudioStep>(() => (jobs.find((j) => j.id === jobId)?.autoApply ? 'review' : 'overview'))
   const [viewLang, setViewLang] = useState<ResumeLang>('en')
-  const job = jobs.find((j) => j.id === jobId)
-
-  if (!job) {
-    return (
-      <div className="mx-auto w-full max-w-3xl px-4 pt-12 text-center sm:px-8">
-        <p className="text-[14px] text-ink-2">{t('st.notFound')}</p>
-        <Button className="mt-4" onClick={onBack}>
-          {t('st.back')}
-        </Button>
-      </div>
-    )
-  }
 
   const opp = job.opportunityId ? opportunities.find((o) => o.id === job.opportunityId) : undefined
   const linkedDeleted = !!job.opportunityId && !opp
@@ -90,7 +95,10 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
   const langs = langsOf(choice)
   const language: ResumeLang | '' = langs.includes(viewLang) ? viewLang : (langs[0] ?? '')
 
-  const track = library.tracks.find((x) => x.id === (studio.trackId || studio.jdAnalysis?.suggestedTrackId))
+  // Track: the user's choice, else the JD analysis, else the track that has base résumés for the chosen languages.
+  const hasBase = (trackId: string, l: ResumeLang) => library.resumes.some((r) => r.kind === 'base' && !r.archived && r.trackId === trackId && r.language === l)
+  const fallbackTrack = [...library.tracks].sort((a, b) => langs.filter((l) => hasBase(b.id, l)).length - langs.filter((l) => hasBase(a.id, l)).length).find((x) => langs.some((l) => hasBase(x.id, l)))
+  const track = library.tracks.find((x) => x.id === (studio.trackId || studio.jdAnalysis?.suggestedTrackId)) ?? fallbackTrack
   const resumesFor = (l: ResumeLang): LangResumes => {
     const bases = library.resumes.filter((r) => r.kind === 'base' && !r.archived && r.trackId === track?.id && r.language === l).sort((a, b) => b.version - a.version)
     const base = bases.find((r) => r.id === (studio.baseIds[l] || studio.baseResumeId)) ?? bases[0]
@@ -106,7 +114,7 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
 
   // Focused context: only the facts relevant to this job.
   const relevant = relevantFacts(facts, `${job.role} ${jd}`, 25)
-  const ctx: StudioCtx = {
+  const base0: Omit<StudioCtx, 'tailorLang' | 'autoTailor'> = {
     job,
     opp,
     studio,
@@ -130,6 +138,9 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
     goto: setStep,
     onOpenLibrary,
   }
+  const { tailorLang, errorOf } = useTailor(base0)
+  const autoTailor = useAutoTailor(base0, tailorLang, errorOf)
+  const ctx: StudioCtx = { ...base0, tailorLang, autoTailor }
 
   const action = opportunityActions({ source, sourceUrl: opp?.sourceUrl || job.link, company: job.company, title: job.role, market })
   const stage = STAGE_META[job.status]
@@ -221,6 +232,8 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
           )}
         </span>
       </div>
+
+      <AutoTailorBar ctx={ctx} />
 
       {linkedDeleted && <p className="mt-3 text-[12.5px] text-ink-3">{t('st.linkedDeleted')}</p>}
 
@@ -320,5 +333,42 @@ function StudioAside({ ctx }: { ctx: StudioCtx }) {
         <p className="mt-1.5 text-[11.5px] text-ink-3">{t('st.notesHint')}</p>
       </div>
     </aside>
+  )
+}
+
+/** The approval ("this job is OK") that tailors the résumé(s) to the JD, and its progress. */
+function AutoTailorBar({ ctx }: { ctx: StudioCtx }) {
+  const { t } = useI18n()
+  const { studio, setStudio, langs, perLang, autoTailor: a, jd, goto } = ctx
+  const name = (l: ResumeLang) => t(`d.lang.${l}` as MessageKey)
+  const box = 'mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-white px-4 py-3 text-[13px] shadow-[0_0_0_1px_rgba(0,0,0,0.04)]'
+  if (!langs.length) return null
+  const untailored = langs.filter((l) => !perLang[l].tailored)
+
+  if (a.running) return <p className={box}><Spinner className="text-ink-3" /><span className="text-ink">{t('at.running', { lang: name(a.running) })}</span></p>
+  if (a.error) return <p className={`${box} text-[#a2524b]`}>{t('at.error', { error: a.error })}</p>
+  if (studio.autoTailor) {
+    if (!jd.trim()) return <p className={`${box} text-ink-2`}>{t('at.needJd')}</p>
+    const missing = untailored.filter((l) => !perLang[l].base)
+    if (missing.length) return <p className={`${box} text-[#a2524b]`}>{t('at.missing', { lang: missing.map(name).join(' / ') })}</p>
+  }
+  if (a.done.length || (studio.autoTailoredAt && !untailored.length))
+    return (
+      <div className={box}>
+        <Icon name="check" className="size-4 text-ink-2" />
+        <span className="min-w-0 flex-1 text-ink">{t('at.done', { langs: (a.done.length ? a.done : langs).map(name).join(' / ') })}</span>
+        <button type="button" onClick={() => goto('resume')} className="font-medium text-[#0071e3]">
+          {t('at.check')}
+        </button>
+      </div>
+    )
+  if (!untailored.length || studio.autoTailor) return null
+  return (
+    <div className={box}>
+      <span className="min-w-0 flex-1 text-ink-3">{t('at.approveHint')}</span>
+      <Button variant="primary" icon="sparkles" onClick={() => setStudio((s) => ({ ...s, autoTailor: true }))}>
+        {t('at.approve')}
+      </Button>
+    </div>
   )
 }

@@ -1,8 +1,6 @@
-import { countryOf } from '../../lib/countries'
 import { useState } from 'react'
 import { useCareer } from '../../career/context'
 import { errorText, useI18n } from '../../i18n/context'
-import { CodedError } from '../../lib/errors'
 import type { MessageKey } from '../../i18n/en'
 import { factLine } from '../../lib/careerFacts'
 import { addUnitForFact, ENTRY_SECTIONS, mapUnit, newUnit, reorderEntries, type ResumeLang, type ResumeSections, type ResumeUnit, type ResumeVersion } from '../../lib/resumes'
@@ -10,7 +8,7 @@ import { combinedFileBase, downloadDocx, exportFileName, printCombined, printRes
 import { Segmented } from '../ui/Segmented'
 import { MissingBase } from './OverviewStep'
 import type { TailorResult } from '../../lib/schemas'
-import { applyQuick, attachGuided, makeTailoredCopy, pendingTailor, tailorInputs } from '../../lib/tailor'
+import { pendingTailor } from '../../lib/tailor'
 import { Button, Spinner } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { ResumeEditor } from '../resume/ResumeEditor'
@@ -53,9 +51,9 @@ export function ResumeStep({ ctx }: { ctx: StudioCtx }) {
 
 /** Tailoring and editing for the résumé of one language. */
 function LangResume({ ctx }: { ctx: StudioCtx }) {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
   const { library, setLibrary, agent, mode, facts } = useCareer()
-  const { job, opp, base, tailored, track, setStudio, jd, factLines } = ctx
+  const { job, base, tailored, track, jd } = ctx
   const [busy, setBusy] = useState<'quick' | 'guided' | null>(null)
   const [error, setError] = useState('')
   const [result, setResult] = useState<(TailorResult & { mode: 'quick' | 'guided' }) | null>(null)
@@ -71,37 +69,14 @@ function LangResume({ ctx }: { ctx: StudioCtx }) {
       </div>
     )
 
-  /** The tailored copy for this application, creating it from the base if needed. The base is never edited. */
-  const ensureCopy = (): ResumeVersion => {
-    if (tailored) return tailored
-    if (!base) throw new CodedError('missing_resume')
-    const version = library.resumes.filter((r) => r.kind === 'tailored' && r.applicationId === job.id && r.language === base.language).length + 1
-    const copy = makeTailoredCopy(base, { company: job.company, role: job.role, country: countryOf(job), applicationId: job.id, opportunityId: opp?.id ?? job.opportunityId ?? '', market: job.market, version })
-    setLibrary((l) => ({ ...l, resumes: [...l.resumes, copy] }))
-    // Each language keeps its own copy, made from its own base.
-    setStudio((s) => ({ ...s, tailoredIds: { ...s.tailoredIds, [copy.language]: copy.id } }))
-    return copy
-  }
-
   const tailor = async (kind: 'quick' | 'guided') => {
     if (!jd.trim()) return setError(t('err.missing_jd'))
     setBusy(kind)
     setError('')
     try {
-      const copy = ensureCopy()
-      const r = await agent.tailor({
-        language: lang,
-        profileNotes: ctx.profileNotes,
-        facts: factLines,
-        resumeLanguage: copy.language,
-        trackName: track?.name ?? '',
-        job: { title: job.role, company: job.company, jd },
-        ...tailorInputs(copy.sections),
-      })
-      const engine = mode === 'claude' ? 'ai' : 'demo'
-      updateResume(copy.id, (x) => ({ ...x, sections: kind === 'quick' ? applyQuick(x.sections, r) : attachGuided(x.sections, r, engine), updatedAt: Date.now() }))
+      // Works on this language's tailored copy, made from its own base if needed; the base is never edited.
+      const r = await ctx.tailorLang(ctx.language as ResumeLang, kind)
       setResult({ ...r, mode: kind })
-      setStudio((s) => ({ ...s, checklist: { ...s.checklist, resume_tailored: true } }))
     } catch (e) {
       setError(errorText(e, t))
     } finally {
