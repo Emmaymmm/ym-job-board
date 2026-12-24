@@ -10,6 +10,8 @@ import { Header, type Page } from './components/Header'
 import { JobModal } from './components/JobModal'
 import { ResumesSummary } from './components/ResumesSummary'
 import { Summary } from './components/Summary'
+import { ApplyQueue } from './components/ApplyQueue'
+import { useApplyBridge } from './lib/applyBridge'
 import { CountryFilter } from './components/CountryFilter'
 import { countryOf, matchesCountry, parseCountryFilter } from './lib/countries'
 import { useJobs } from './hooks/useJobs'
@@ -128,6 +130,7 @@ export default function App() {
   }, [])
 
   // Interview goals count only real records: finished practice sessions, written reviews, confirmed story answers.
+  useApplyBridge({ jobs, library, updateJobWith })
   const assistant = useApplicationAssistant({ jobs, opportunities, addJob, updateJobWith })
   const { practice, reviews, stories } = interviewsApi
   const interviewProgress = useMemo(
@@ -226,6 +229,7 @@ export default function App() {
         {page === 'board' && (
           <>
             <Summary jobs={marketJobs} filter={countryFilter} />
+            <ApplyQueue jobs={jobs} onOpen={openStudio} />
             <ResumesSummary
               onViewAll={() => {
                 setCareerTab('resumes')
@@ -256,6 +260,7 @@ export default function App() {
             onOpenSettings={() => setModal({ mode: 'data' })}
             onOpenTracker={() => setPage('board')}
             onOpenStudio={openStudio}
+            updateJobWith={updateJobWith}
           />
         )}
         {page === 'interviews' && <InterviewsPage onBack={() => setPage('board')} />}

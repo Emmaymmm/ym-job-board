@@ -5,6 +5,7 @@ import { MaterialsStep } from '../components/studio/MaterialsStep'
 import { OverviewStep } from '../components/studio/OverviewStep'
 import { ResumeStep } from '../components/studio/ResumeStep'
 import { ReviewStep } from '../components/studio/ReviewStep'
+import { OneTapRunner } from '../components/studio/OneTap'
 import type { LangResumes, StudioCtx, StudioStep } from '../components/studio/types'
 import { kindLabel } from '../components/discover/labels'
 import { ProposalActions } from '../components/resume/ResumeEditor'
@@ -50,7 +51,7 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
   const [assistNote, setAssistNote] = useState('')
   const { t, lang } = useI18n()
   const { library, facts } = useCareer()
-  const [step, setStep] = useState<StudioStep>('overview')
+  const [step, setStep] = useState<StudioStep>(() => (jobs.find((j) => j.id === jobId)?.autoApply ? 'review' : 'overview'))
   const [viewLang, setViewLang] = useState<ResumeLang>('en')
   const job = jobs.find((j) => j.id === jobId)
 
@@ -229,6 +230,7 @@ export function StudioPage({ jobId, jobs, updateJobWith, opportunities, setOppor
             <Segmented<StudioStep> label={t('st.steps')} value={step} onChange={setStep} options={STEPS.map((s) => ({ value: s, label: t(`st.tab.${s}` as MessageKey) }))} />
           </div>
           <div className="mt-5">
+            <OneTapRunner ctx={ctx} />
             {step === 'overview' && <OverviewStep ctx={ctx} />}
             {step === 'jd' && <JdStep ctx={ctx} />}
             {step === 'resume' && <ResumeStep ctx={ctx} />}

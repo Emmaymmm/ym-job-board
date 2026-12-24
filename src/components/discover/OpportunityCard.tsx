@@ -14,11 +14,13 @@ interface OpportunityCardProps {
   onHide: () => void
   onView: () => void
   onPrepare: () => void
+  /** Prepare, tailor to this JD and wait for confirmation. */
+  onOneTap: () => void
   onOpenSource: () => void
 }
 
 /** Decision-relevant summary of one opportunity. Title and company lead; the estimate stays quiet. */
-export function OpportunityCard({ opp, state, onSave, onHide, onView, onPrepare, onOpenSource }: OpportunityCardProps) {
+export function OpportunityCard({ opp, state, onSave, onHide, onView, onPrepare, onOneTap, onOpenSource }: OpportunityCardProps) {
   const { t, lang, locale } = useI18n()
   const actions = opportunityActions(opp)
   const analysis = opp.analysis
@@ -96,9 +98,15 @@ export function OpportunityCard({ opp, state, onSave, onHide, onView, onPrepare,
           <Icon name="arrowUpRight" className="size-3" />
         </a>
         {!inProgress && (
-          <button type="button" onClick={onPrepare} className={cn(btn, 'ml-auto bg-ink text-white hover:bg-black')}>
-            {t(actions.prepare)}
-          </button>
+          <>
+            <button type="button" onClick={onPrepare} className={cn(btn, 'ml-auto text-ink-2 hover:bg-black/[0.05] hover:text-ink')}>
+              {t(actions.prepare)}
+            </button>
+            <button type="button" onClick={onOneTap} className={cn(btn, 'bg-[#0071e3] text-white hover:bg-[#0062c4]')}>
+              <Icon name="sparkles" className="size-3" />
+              {t('ot.tap')}
+            </button>
+          </>
         )}
       </div>
     </article>

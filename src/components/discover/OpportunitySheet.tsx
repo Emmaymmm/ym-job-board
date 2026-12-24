@@ -27,6 +27,7 @@ interface OpportunitySheetProps {
   onToggleSave: () => void
   onToggleHide: () => void
   onPrepare: () => void
+  onOneTap: () => void
   onOpenSource: () => void
   onFeedback: (tag: FeedbackTag) => void
   onOpenTracker: () => void
@@ -61,7 +62,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 /** Job Detail for a Discover opportunity. Reads the Profile; never edits it or any résumé. */
 export function OpportunitySheet(props: OpportunitySheetProps) {
-  const { opp, state, agent, profile, profileEmpty, strategy, onUpdate, onToggleSave, onToggleHide, onPrepare, onOpenSource, onFeedback, onOpenTracker, onClose } = props
+  const { opp, state, agent, profile, profileEmpty, strategy, onUpdate, onToggleSave, onToggleHide, onPrepare, onOneTap, onOpenSource, onFeedback, onOpenTracker, onClose } = props
   const { t, lang, locale } = useI18n()
   const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState('')
@@ -125,9 +126,12 @@ export function OpportunitySheet(props: OpportunitySheetProps) {
         ) : null}
         <div className="flex flex-wrap gap-2">
           {!inProgress && (
-            <Button variant="primary" onClick={onPrepare}>
-              {t(actions.prepare)}
-            </Button>
+            <>
+              <Button variant="primary" icon="sparkles" onClick={onOneTap}>
+                {t('ot.tap')}
+              </Button>
+              <Button onClick={onPrepare}>{t(actions.prepare)}</Button>
+            </>
           )}
           <a
             href={actions.open.href}

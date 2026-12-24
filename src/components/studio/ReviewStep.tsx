@@ -11,6 +11,7 @@ import { Icon } from '../ui/Icon'
 import { Group } from '../ui/Sheet'
 import { ResumeStatusTag } from '../resume/StateTag'
 import type { StudioCtx } from './types'
+import { OneTapPanel } from './OneTap'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -105,6 +106,8 @@ export function ReviewStep({ ctx }: { ctx: StudioCtx }) {
           ))}
         </Group>
       )}
+
+      {!applied || job.autoApply ? <OneTapPanel ctx={ctx} blocked={!langs.length || missing.length > 0 || !jd.trim()} /> : null}
 
       <div className="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-[0_0_0_1px_rgba(0,0,0,0.05)]">
         <p className="text-[12.5px] leading-relaxed text-ink-3">{t('fr.manual')}</p>
