@@ -4,6 +4,9 @@ import { errorText, useI18n } from '../../i18n/context'
 import { factLine } from '../../lib/careerFacts'
 import { countryLabel, countryOf } from '../../lib/countries'
 import { cn } from '../../lib/format'
+import type { MessageKey } from '../../i18n/en'
+import { downloadCareerMarkdown } from '../../lib/aiExport'
+import { primaryBase } from '../../lib/resumes'
 import { parseJobs, readKey, STORAGE_KEY } from '../../lib/storage'
 import {
   addUnitForFact,
@@ -118,11 +121,17 @@ export function ResumeLibraryPanel() {
       <button type="button" onClick={() => setOpen(r.id)} className="min-w-0 flex-1 text-left">
         <span className="block truncate text-[13.5px] text-ink">{label || t('rl.untitled')}</span>
         <span className="flex items-center gap-2 text-[11.5px] text-ink-3">
+          {r.kind === 'base' && library.primary[r.language] === r.id && <span className="rounded-full bg-ink px-1.5 py-px text-[10.5px] font-semibold text-white">{t('rl.main')}</span>}
           {meta && <span className="font-medium text-ink-2">{meta}</span>}
           {new Date(r.updatedAt).toLocaleDateString(uiLang === 'zh' ? 'zh-CN' : 'en-US')}
           <ResumeStatusTag status={resumeStatus(r, facts)} />
         </span>
       </button>
+      {r.kind === 'base' && !r.archived && library.primary[r.language] !== r.id && (
+        <button type="button" onClick={() => setLibrary((l) => ({ ...l, primary: { ...l.primary, [r.language]: r.id } }))} className="text-[12px] font-medium text-[#0071e3]">
+          {t('rl.setMain')}
+        </button>
+      )}
       {r.kind === 'base' && !r.archived && (
         <button
           type="button"
@@ -146,6 +155,22 @@ export function ResumeLibraryPanel() {
   return (
     <div className="flex flex-col gap-7">
       <p className="max-w-2xl text-[14px] leading-relaxed text-ink-2">{t('rl.intro')}</p>
+
+      <div className="rounded-2xl bg-white px-4 py-3 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">
+        <p className="text-[13px] text-ink-2">{t('rl.mainHint')}</p>
+        <div className="mt-2 flex flex-col">
+          {RESUME_LANGS.map((l) => {
+            const main = primaryBase(library, l)
+            return main ? row(main, main.name, l === 'en' ? 'ENG' : 'CN') : <p key={l} className="py-2 text-[12.5px] text-[#a2524b]">{t('rl.mainNone', { lang: t(`d.lang.${l}` as MessageKey) })}</p>
+          })}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <Button icon="download" onClick={() => downloadCareerMarkdown(library, facts)}>
+            {t('rl.aiExport')}
+          </Button>
+          <span className="text-[12px] text-ink-3">{t('rl.aiExportHint')}</span>
+        </div>
+      </div>
 
       {tailored.length > 0 && (
         <section className="rounded-3xl bg-white p-4 shadow-[0_0_0_1px_rgba(0,0,0,0.04)] sm:p-5">

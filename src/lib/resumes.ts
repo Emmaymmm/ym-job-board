@@ -140,7 +140,15 @@ export interface ResumeVersion {
 export interface ResumeLibrary {
   tracks: ResumeTrack[]
   resumes: ResumeVersion[]
+  /**
+   * The main base résumé per language: every tailored résumé in that language starts from it,
+   * whatever the job's track. The base itself is never changed by tailoring.
+   */
+  primary: Partial<Record<ResumeLang, string>>
 }
+
+/** The main base résumé of a language, if it is still there and not archived. */
+export const primaryBase = (lib: ResumeLibrary, l: ResumeLang) => lib.resumes.find((r) => r.id === lib.primary[l] && r.kind === 'base' && !r.archived)
 
 export const DEFAULT_TRACKS: ResumeTrack[] = [
   {
@@ -274,8 +282,16 @@ export function parseResumeLibrary(raw: unknown): ResumeLibrary {
           : [],
       )
     : []
+  // The main base per language: as saved, else the only base résumé in use for that language.
+  const saved = (r.primary && typeof r.primary === 'object' ? r.primary : {}) as Record<string, unknown>
+  const primary: Partial<Record<ResumeLang, string>> = {}
+  for (const l of RESUME_LANGS) {
+    const active = resumes.filter((v) => v.kind === 'base' && !v.archived && v.language === l)
+    const id = typeof saved[l] === 'string' && active.some((v) => v.id === saved[l]) ? (saved[l] as string) : active.length === 1 ? active[0].id : ''
+    if (id) primary[l] = id
+  }
   // Every résumé carries the personal website link (added where missing, nothing removed).
-  return { tracks, resumes: resumes.map(withSiteLink) }
+  return { tracks, resumes: resumes.map(withSiteLink), primary }
 }
 
 // --- Traversal ---------------------------------------------------------
