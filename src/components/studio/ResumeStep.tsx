@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { useCareer } from '../../career/context'
 import { errorText, useI18n } from '../../i18n/context'
-import { CodedError } from '../../lib/errors'
 import type { MessageKey } from '../../i18n/en'
 import { factLine } from '../../lib/careerFacts'
-import { addUnitForFact, ENTRY_SECTIONS, mapUnit, newUnit, reorderEntries, type ResumeSections, type ResumeUnit, type ResumeVersion } from '../../lib/resumes'
+import { addUnitForFact, ENTRY_SECTIONS, mapUnit, newUnit, reorderEntries, type ResumeLang, type ResumeSections, type ResumeUnit, type ResumeVersion } from '../../lib/resumes'
+import { combinedFileBase, downloadDocx, exportFileName, printCombined, printResume } from '../../lib/resumeExport'
+import { Segmented } from '../ui/Segmented'
+import { MissingBase } from './OverviewStep'
 import type { TailorResult } from '../../lib/schemas'
-import { applyQuick, attachGuided, makeTailoredCopy, pendingTailor, tailorInputs } from '../../lib/tailor'
+import { pendingTailor } from '../../lib/tailor'
 import { Button, Spinner } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { ResumeEditor } from '../resume/ResumeEditor'
@@ -15,9 +17,43 @@ import { openForge } from '../../lib/forge'
 import type { StudioCtx } from './types'
 
 export function ResumeStep({ ctx }: { ctx: StudioCtx }) {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
+  const { langs, language, perLang, setViewLang, track } = ctx
+  if (!language) return <p className="rounded-2xl bg-white px-4 py-6 text-center text-[13px] text-ink-3 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">{t('st.langUndecided')}</p>
+  const both = langs.length > 1
+  return (
+    <div className="flex flex-col gap-5">
+      {both && (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[13px] font-medium text-ink">{t('st.viewLang')}</span>
+          <Segmented<ResumeLang>
+            label={t('st.viewLang')}
+            size="sm"
+            value={language}
+            onChange={setViewLang}
+            options={langs.map((l) => ({ value: l, label: t(`d.lang.${l}` as MessageKey), ...(perLang[l].tailored ? { icon: 'check' as const } : perLang[l].base ? {} : { icon: 'warning' as const }) }))}
+          />
+        </div>
+      )}
+      {both &&
+        langs
+          .filter((l) => l !== language && !perLang[l].base && !perLang[l].tailored)
+          .map((l) => (
+            <div key={l} className="rounded-2xl bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">
+              <MissingBase lang={l} track={track?.name} onCreate={ctx.onOpenLibrary} />
+            </div>
+          ))}
+      {both && <BothExport ctx={ctx} />}
+      <LangResume key={language} ctx={ctx} />
+    </div>
+  )
+}
+
+/** Tailoring and editing for the résumé of one language. */
+function LangResume({ ctx }: { ctx: StudioCtx }) {
+  const { t } = useI18n()
   const { library, setLibrary, agent, mode, facts } = useCareer()
-  const { job, opp, base, tailored, track, setStudio, jd, factLines } = ctx
+  const { job, base, tailored, track, jd } = ctx
   const [busy, setBusy] = useState<'quick' | 'guided' | null>(null)
   const [error, setError] = useState('')
   const [result, setResult] = useState<(TailorResult & { mode: 'quick' | 'guided' }) | null>(null)
@@ -26,38 +62,21 @@ export function ResumeStep({ ctx }: { ctx: StudioCtx }) {
   const updateResume = (id: string, fn: (r: ResumeVersion) => ResumeVersion) => setLibrary((l) => ({ ...l, resumes: l.resumes.map((r) => (r.id === id ? fn(r) : r)) }))
 
   // An existing tailored copy stays usable even if its base was archived or the track has no base now.
-  if (!base && !tailored) return <p className="rounded-2xl bg-white px-4 py-6 text-center text-[13px] text-ink-3 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">{t('st.needBase')}</p>
-
-  /** The tailored copy for this application, creating it from the base if needed. The base is never edited. */
-  const ensureCopy = (): ResumeVersion => {
-    if (tailored) return tailored
-    if (!base) throw new CodedError('missing_resume')
-    const version = library.resumes.filter((r) => r.kind === 'tailored' && r.applicationId === job.id).length + 1
-    const copy = makeTailoredCopy(base, { company: job.company, trackName: track?.name ?? '', applicationId: job.id, opportunityId: opp?.id ?? job.opportunityId ?? '', market: job.market, version })
-    setLibrary((l) => ({ ...l, resumes: [...l.resumes, copy] }))
-    setStudio((s) => ({ ...s, tailoredResumeId: copy.id }))
-    return copy
-  }
+  if (!base && !tailored)
+    return (
+      <div className="rounded-2xl bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">
+        <MissingBase lang={ctx.language as ResumeLang} track={track?.name} onCreate={ctx.onOpenLibrary} />
+      </div>
+    )
 
   const tailor = async (kind: 'quick' | 'guided') => {
     if (!jd.trim()) return setError(t('err.missing_jd'))
     setBusy(kind)
     setError('')
     try {
-      const copy = ensureCopy()
-      const r = await agent.tailor({
-        language: lang,
-        profileNotes: ctx.profileNotes,
-        facts: factLines,
-        resumeLanguage: copy.language,
-        trackName: track?.name ?? '',
-        job: { title: job.role, company: job.company, jd },
-        ...tailorInputs(copy.sections),
-      })
-      const engine = mode === 'claude' ? 'ai' : 'demo'
-      updateResume(copy.id, (x) => ({ ...x, sections: kind === 'quick' ? applyQuick(x.sections, r) : attachGuided(x.sections, r, engine), updatedAt: Date.now() }))
+      // Works on this language's tailored copy, made from its own base if needed; the base is never edited.
+      const r = await ctx.tailorLang(ctx.language as ResumeLang, kind)
       setResult({ ...r, mode: kind })
-      setStudio((s) => ({ ...s, checklist: { ...s.checklist, resume_tailored: true } }))
     } catch (e) {
       setError(errorText(e, t))
     } finally {
@@ -299,6 +318,90 @@ function GuidedReview({ resume, onChange, job }: { resume: ResumeVersion; onChan
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * Export for "both": one PDF (English first, Chinese from a new page) or two separate files.
+ * A language not tailored yet exports its base résumé, and says so.
+ */
+function BothExport({ ctx }: { ctx: StudioCtx }) {
+  const { t } = useI18n()
+  const { job, perLang, track } = ctx
+  const [mode, setMode] = useState<'merged' | 'separate'>('merged')
+  const [error, setError] = useState('')
+  const en = perLang.en.tailored ?? perLang.en.base
+  const zh = perLang.zh.tailored ?? perLang.zh.base
+  const trackName = track?.name ?? ''
+  const name = (l: ResumeLang) => t(`d.lang.${l}` as MessageKey)
+  const run = (fn: () => unknown) => {
+    setError('')
+    try {
+      const r = fn()
+      if (r instanceof Promise) r.catch((e) => setError(errorText(e, t)))
+    } catch (e) {
+      setError(errorText(e, t))
+    }
+  }
+  const missing = (['en', 'zh'] as const).filter((l) => !(l === 'en' ? en : zh))
+  const untailored = (['en', 'zh'] as const).filter((l) => !perLang[l].tailored && perLang[l].base)
+
+  return (
+    <div className="rounded-2xl bg-white px-4 py-3 shadow-[0_0_0_1px_rgba(0,0,0,0.06)]">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-[13px] font-semibold text-ink">{t('st.export')}</span>
+        <Segmented<'merged' | 'separate'>
+          label={t('st.export')}
+          size="sm"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'merged', label: t('st.exportMerged') },
+            { value: 'separate', label: t('st.exportSeparate') },
+          ]}
+        />
+        {mode === 'merged' && <span className="text-[12.5px] text-ink-3">{t('st.exportMergedHint')}</span>}
+      </div>
+      {missing.length > 0 ? (
+        <p className="mt-2 text-[12.5px] text-[#a2524b]">{t('st.exportNeeds', { lang: missing.map(name).join(' / ') })}</p>
+      ) : (
+        <>
+          {mode === 'merged' ? (
+            <div className="mt-3">
+              <p className="mb-2 text-[12px] text-ink-3">{t('st.fileName', { name: `${combinedFileBase(en!, job.role, trackName)}.pdf` })}</p>
+              <Button icon="doc" variant="primary" onClick={() => run(() => printCombined(en!, zh!, job.role, trackName))}>
+                {t('ex.pdf')}
+              </Button>
+            </div>
+          ) : (
+            <div className="mt-3 flex flex-col gap-3">
+              {(['en', 'zh'] as const).map((l) => {
+                const r = (l === 'en' ? en : zh)!
+                return (
+                  <div key={l}>
+                    <p className="mb-1.5 text-[12px] text-ink-3">{t('st.fileName', { name: exportFileName(r, trackName, 'pdf', true, job.role) })}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button icon="doc" onClick={() => run(() => printResume(r, trackName, true, job.role))}>
+                        {t('st.exportPdf', { lang: name(l) })}
+                      </Button>
+                      <Button variant="ghost" icon="download" onClick={() => run(() => downloadDocx(r, trackName, true, job.role))}>
+                        {t('st.exportDocx', { lang: name(l) })}
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          {untailored.map((l) => (
+            <p key={l} className="mt-2 text-[12px] text-ink-3">
+              {t('st.exportUsesBase', { lang: name(l) })}
+            </p>
+          ))}
+        </>
+      )}
+      {error && <p className="mt-2 text-[12.5px] text-[#a2524b]">{error}</p>}
     </div>
   )
 }

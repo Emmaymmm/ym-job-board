@@ -151,7 +151,7 @@ Career outcomes, not a to-do list. **My Goals** on the Dashboard shows up to thr
 
 **Applications** gain *Next action*, *Follow-up*, *Apply by* and *Offer deadline* (only dates you know). Follow-ups always go on the Calendar; deadlines optionally. Each date keeps one linked event that updates in place. Tracker cards show one quiet line: the next interview/assessment, the follow-up, the next action or a deadline.
 
-**Export polish**: A4 DOCX with Chinese/English typography (Microsoft YaHei + Arial / Calibri), consistent headings, custom bullets, keep-with-next for headings and entry headers, no empty paragraphs; print-ready HTML with page-break rules and no app UI; every format uses the résumé you're viewing and shows its name; readable file names like `Emma_Liew_Grab_AI_Product_EN.docx`.
+**Export polish**: A4 DOCX with Chinese/English typography (Microsoft YaHei + Arial / Calibri), consistent headings, custom bullets, keep-with-next for headings and entry headers, no empty paragraphs; print-ready HTML with page-break rules and no app UI; every format uses the résumé you're viewing and shows its name; file names recruiters can read, like `Emma Liew Yi Min_AI Product Associate_Resume.docx` (`ENG_` / `CN_` first when a job has both languages).
 
 ## Interview Intelligence (Sprint 5)
 

@@ -1,7 +1,13 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useCareer } from '../../career/context'
 import { errorText, useI18n } from '../../i18n/context'
 import { factLine } from '../../lib/careerFacts'
+import { countryLabel, countryOf } from '../../lib/countries'
+import { cn } from '../../lib/format'
+import type { MessageKey } from '../../i18n/en'
+import { downloadCareerMarkdown } from '../../lib/aiExport'
+import { primaryBase } from '../../lib/resumes'
+import { parseJobs, readKey, STORAGE_KEY } from '../../lib/storage'
 import {
   addUnitForFact,
   cloneSections,
@@ -87,16 +93,45 @@ export function ResumeLibraryPanel() {
   }
 
   const resumes = library.resumes.filter((r) => showArchived || !r.archived)
+  // Tailored copies are listed together, found by company, role, country or language.
+  const [query, setQuery] = useState('')
+  const [country, setCountry] = useState('')
+  const [language, setLanguage] = useState<ResumeLang | ''>('')
+  const jobs = useMemo(() => new Map(parseJobs(readKey(STORAGE_KEY)).map((j) => [j.id, j])), [])
+  const tailored = resumes
+    .filter((r) => r.kind === 'tailored')
+    .map((r) => {
+      const job = jobs.get(r.applicationId)
+      const company = r.company || job?.company || r.name.split(' — ')[0]
+      const role = r.role || job?.role || ''
+      return { r, company, role, country: r.country || (job ? countryOf(job) : r.market === 'cn' ? 'China' : '') }
+    })
+    .sort((a, b) => b.r.updatedAt - a.r.updatedAt)
+  const countries = [...new Set(tailored.map((x) => x.country))]
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const found = tailored.filter((x) => {
+    const text = `${x.company} ${x.role} ${x.r.name} ${x.country} ${countryLabel(x.country, 'zh')}`.toLowerCase()
+    return (!country || x.country === country) && (!language || x.r.language === language) && words.every((w) => text.includes(w))
+  })
+  const chip = (on: boolean) => cn('rounded-full px-3 py-1 text-[12.5px] font-medium', on ? 'bg-ink text-white' : 'bg-black/[0.05] text-ink-2 hover:text-ink')
+
   const archivedCount = library.resumes.filter((r) => r.archived).length
-  const row = (r: ResumeVersion) => (
+  const row = (r: ResumeVersion, label = r.name, meta = '') => (
     <div key={r.id} className="flex items-center gap-3 border-b border-black/[0.05] py-2.5 last:border-0">
       <button type="button" onClick={() => setOpen(r.id)} className="min-w-0 flex-1 text-left">
-        <span className="block truncate text-[13.5px] text-ink">{r.name || t('rl.untitled')}</span>
+        <span className="block truncate text-[13.5px] text-ink">{label || t('rl.untitled')}</span>
         <span className="flex items-center gap-2 text-[11.5px] text-ink-3">
+          {r.kind === 'base' && library.primary[r.language] === r.id && <span className="rounded-full bg-ink px-1.5 py-px text-[10.5px] font-semibold text-white">{t('rl.main')}</span>}
+          {meta && <span className="font-medium text-ink-2">{meta}</span>}
           {new Date(r.updatedAt).toLocaleDateString(uiLang === 'zh' ? 'zh-CN' : 'en-US')}
           <ResumeStatusTag status={resumeStatus(r, facts)} />
         </span>
       </button>
+      {r.kind === 'base' && !r.archived && library.primary[r.language] !== r.id && (
+        <button type="button" onClick={() => setLibrary((l) => ({ ...l, primary: { ...l.primary, [r.language]: r.id } }))} className="text-[12px] font-medium text-[#0071e3]">
+          {t('rl.setMain')}
+        </button>
+      )}
       {r.kind === 'base' && !r.archived && (
         <button
           type="button"
@@ -120,6 +155,45 @@ export function ResumeLibraryPanel() {
   return (
     <div className="flex flex-col gap-7">
       <p className="max-w-2xl text-[14px] leading-relaxed text-ink-2">{t('rl.intro')}</p>
+
+      <div className="rounded-2xl bg-white px-4 py-3 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">
+        <p className="text-[13px] text-ink-2">{t('rl.mainHint')}</p>
+        <div className="mt-2 flex flex-col">
+          {RESUME_LANGS.map((l) => {
+            const main = primaryBase(library, l)
+            return main ? row(main, main.name, l === 'en' ? 'ENG' : 'CN') : <p key={l} className="py-2 text-[12.5px] text-[#a2524b]">{t('rl.mainNone', { lang: t(`d.lang.${l}` as MessageKey) })}</p>
+          })}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <Button icon="download" onClick={() => downloadCareerMarkdown(library, facts)}>
+            {t('rl.aiExport')}
+          </Button>
+          <span className="text-[12px] text-ink-3">{t('rl.aiExportHint')}</span>
+        </div>
+      </div>
+
+      {tailored.length > 0 && (
+        <section className="rounded-3xl bg-white p-4 shadow-[0_0_0_1px_rgba(0,0,0,0.04)] sm:p-5">
+          <h3 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{t('rl.tailored')}</h3>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('rl.search')} aria-label={t('rl.search')} className="mt-3 w-full rounded-xl bg-black/[0.05] px-3 py-2 text-[14px] text-ink focus:bg-white focus:outline-none" />
+          <div className="mt-3 flex flex-wrap gap-2">
+            {['', ...countries.filter(Boolean)].map((c) => (
+              <button key={c || 'all'} type="button" aria-pressed={country === c} onClick={() => setCountry(c)} className={chip(country === c)}>
+                {c ? countryLabel(c, uiLang) : t('rl.allCountries')}
+              </button>
+            ))}
+            <span className="mx-1 w-px self-stretch bg-black/[0.08]" />
+            {(['en', 'zh'] as const).map((l) => (
+              <button key={l} type="button" aria-pressed={language === l} onClick={() => setLanguage(language === l ? '' : l)} className={chip(language === l)}>
+                {l === 'en' ? 'ENG' : 'CN'}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2">
+            {found.length ? found.map((x) => row(x.r, [x.company, x.role].filter(Boolean).join(' · '), [x.r.language === 'en' ? 'ENG' : 'CN', x.country && countryLabel(x.country, uiLang)].filter(Boolean).join(' · '))) : <p className="py-3 text-[13px] text-ink-3">{t('rl.noMatch')}</p>}
+          </div>
+        </section>
+      )}
 
       {library.tracks.map((track) => (
         <section key={track.id} className="rounded-3xl bg-white p-4 shadow-[0_0_0_1px_rgba(0,0,0,0.04)] sm:p-5">
@@ -147,12 +221,11 @@ export function ResumeLibraryPanel() {
             {RESUME_LANGS.map((language) => {
               const mine = resumes.filter((r) => r.trackId === track.id && r.language === language)
               const base = mine.filter((r) => r.kind === 'base').sort((a, b) => b.version - a.version)
-              const tailored = mine.filter((r) => r.kind === 'tailored').sort((a, b) => b.updatedAt - a.updatedAt)
               return (
                 <div key={language} className="min-w-0">
                   <p className="text-[12px] font-semibold tracking-wide text-ink-2 uppercase">{langName(language)}</p>
                   <p className="mt-2 text-[11.5px] font-medium text-ink-3">{t('rl.base')}</p>
-                  {base.length ? base.map(row) : <p className="py-2 text-[12.5px] text-ink-3">{t('rl.empty')}</p>}
+                  {base.length ? base.map((r) => row(r)) : <p className="py-2 text-[12.5px] text-ink-3">{t('rl.empty')}</p>}
                   <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                     <button type="button" onClick={() => createBase(track.id, language, emptySections())} className="text-[12.5px] font-medium text-[#0071e3]">
                       + {t('rl.newBlank')}
@@ -176,12 +249,6 @@ export function ResumeLibraryPanel() {
                       </button>
                     )}
                   </div>
-                  {tailored.length > 0 && (
-                    <>
-                      <p className="mt-4 text-[11.5px] font-medium text-ink-3">{t('rl.tailored')}</p>
-                      {tailored.map(row)}
-                    </>
-                  )}
                 </div>
               )
             })}

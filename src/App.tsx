@@ -10,6 +10,10 @@ import { Header, type Page } from './components/Header'
 import { JobModal } from './components/JobModal'
 import { ResumesSummary } from './components/ResumesSummary'
 import { Summary } from './components/Summary'
+import { ApplyQueue } from './components/ApplyQueue'
+import { EmptyDevice } from './components/EmptyDevice'
+import { useApplyBridge } from './lib/applyBridge'
+import { useClaudeResults } from './lib/useClaudeResults'
 import { CountryFilter } from './components/CountryFilter'
 import { countryOf, matchesCountry, parseCountryFilter } from './lib/countries'
 import { useJobs } from './hooks/useJobs'
@@ -45,7 +49,7 @@ import { AssistantNotices } from './components/assistant/AssistantNotices'
 import { ResumePreview } from './components/resume/ResumePreview'
 import type { Job, StageId } from './types/job'
 
-type ModalState = { mode: 'create'; status: StageId } | { mode: 'edit'; job: Job } | { mode: 'data' } | null
+type ModalState = { mode: 'create'; status: StageId } | { mode: 'edit'; job: Job } | { mode: 'data'; focus?: 'cloud' } | null
 
 const PAGES: readonly Page[] = ['board', 'discover', 'calendar', 'profile', 'goals', 'interviews']
 /** "#discover" → discover; "#studio/<applicationId>" → studio; "#interview/<id>?s=practice" → an Interview Workspace. */
@@ -128,6 +132,8 @@ export default function App() {
   }, [])
 
   // Interview goals count only real records: finished practice sessions, written reviews, confirmed story answers.
+  useApplyBridge({ jobs, library, updateJobWith })
+  useClaudeResults(jobs, updateJobWith)
   const assistant = useApplicationAssistant({ jobs, opportunities, addJob, updateJobWith })
   const { practice, reviews, stories } = interviewsApi
   const interviewProgress = useMemo(
@@ -225,6 +231,8 @@ export default function App() {
       <main className="flex flex-1 flex-col">
         {page === 'board' && (
           <>
+            <EmptyDevice empty={!jobs.length && !opportunities.length && !library.resumes.length} onOpenCloud={() => setModal({ mode: 'data', focus: 'cloud' })} />
+            <ApplyQueue jobs={jobs} onOpen={openStudio} />
             <Summary jobs={marketJobs} filter={countryFilter} />
             <ResumesSummary
               onViewAll={() => {
@@ -256,6 +264,7 @@ export default function App() {
             onOpenSettings={() => setModal({ mode: 'data' })}
             onOpenTracker={() => setPage('board')}
             onOpenStudio={openStudio}
+            updateJobWith={updateJobWith}
           />
         )}
         {page === 'interviews' && <InterviewsPage onBack={() => setPage('board')} />}
@@ -348,7 +357,7 @@ export default function App() {
           }}
         />
       )}
-      {modal?.mode === 'data' && <DataSheet jobs={jobs} onImport={addJobs} onClose={closeModal} onOpenAssistant={() => setAssistantSheet(true)} />}
+      {modal?.mode === 'data' && <DataSheet jobs={jobs} onImport={addJobs} onClose={closeModal} focus={modal.focus} onOpenAssistant={() => setAssistantSheet(true)} />}
       {assistantSheet && <ApplicationAssistantSheet onClose={() => setAssistantSheet(false)} />}
       {previewResume && (
         <ResumePreview

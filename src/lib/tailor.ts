@@ -1,8 +1,10 @@
 // Tailoring: always works on a tailored copy, never the base résumé, and never
-// rewrites confirmed or locked units.
+// rewrites confirmed or locked units. In a new copy, lines confirmed on the base start as drafts
+// (so each copy can be rewritten for its JD); locked lines stay locked.
 import type { Market } from './markets'
 import { allUnits, cloneSections, ENTRY_SECTIONS, findUnit, isProtected, mapUnit, reorderEntries, tailoredName, type ResumeSections, type ResumeVersion } from './resumes'
 import type { TailorRequest, TailorResult } from './schemas'
+import { currentSections } from './forge'
 
 const SECTION_NAME: Record<string, string> = { experience: 'Experience', projects: 'Projects', education: 'Education' }
 
@@ -52,19 +54,28 @@ export function attachGuided(s: ResumeSections, r: TailorResult, engine: 'ai' | 
 
 export const pendingTailor = (s: ResumeSections) => allUnits(s).filter((u) => u.suggestion?.source === 'tailor')
 
-export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; trackName: string; applicationId: string; opportunityId: string; market: Market; version: number }): ResumeVersion {
+export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; role: string; country: string; applicationId: string; opportunityId: string; market: Market; version: number }): ResumeVersion {
   const now = Date.now()
+  // Start from what the user sees in the A4 editor when that is newer than the library text.
+  const sections = cloneSections(currentSections(base))
+  for (const u of allUnits(sections)) if (u.state === 'confirmed') u.state = 'draft'
   return {
     ...base,
     id: crypto.randomUUID(),
     kind: 'tailored',
     market: opts.market,
-    name: tailoredName(opts.company, opts.trackName, base.language) + (opts.version > 1 ? ` (${opts.version})` : ''),
+    name: tailoredName(opts.company, opts.role) + (opts.version > 1 ? ` (${opts.version})` : ''),
     version: opts.version,
     applicationId: opts.applicationId,
     opportunityId: opts.opportunityId,
     baseResumeId: base.id,
-    sections: cloneSections(base.sections),
+    company: opts.company,
+    role: opts.role,
+    country: opts.country,
+    sections,
+    // The copy gets its own A4 layout, built from its tailored text (the base's layout style is reused on opening).
+    forge: undefined,
+    forgeUpdatedAt: undefined,
     archived: false,
     ignoredFactIds: [],
     createdAt: now,

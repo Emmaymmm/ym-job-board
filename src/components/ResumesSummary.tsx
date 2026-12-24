@@ -63,7 +63,7 @@ export function ResumesSummary({ onViewAll }: { onViewAll: () => void }) {
                 <button type="button" title={t('forge.openHint')} onClick={() => openForge(r.id)} className="rounded-full bg-ink px-2.5 py-1 text-[12px] font-medium text-white transition-colors hover:bg-black">
                   {t('forge.open')}
                 </button>
-                <button type="button" onClick={() => run(() => printResume(r))} className={action}>
+                <button type="button" onClick={() => run(() => printResume(r, trackName(r)))} className={action}>
                   PDF
                 </button>
                 <button type="button" onClick={() => run(() => downloadDocx(r, trackName(r)))} className={action}>

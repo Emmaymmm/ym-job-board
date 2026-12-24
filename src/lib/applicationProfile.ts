@@ -7,6 +7,7 @@ import type { CareerFact } from './careerFacts'
 import type { Opportunity } from './opportunities'
 import { allUnits, type ResumeLibrary, type ResumeVersion } from './resumes'
 import type { Story } from './stories'
+import { studioResumeId } from './studio'
 import {
   AUTOFILL_SCHEMA,
   profileHash,
@@ -170,8 +171,9 @@ export function buildProfileContent(x: AutofillSources): ProfileContent {
         sourceUrl: opp?.sourceUrl ?? '',
         status: j.status,
         market: j.market,
-        language: j.studio?.language ?? '',
-        resumeId: j.studio?.tailoredResumeId || j.studio?.baseResumeId || '',
+        // With both résumés there's no single language; the extension then follows the page.
+        language: j.studio?.language === 'both' ? '' : (j.studio?.language ?? ''),
+        resumeId: studioResumeId(j.studio),
         jd: NOT_SUBMITTED.has(j.status) ? jd.slice(0, 4000) : '',
       }
     }),

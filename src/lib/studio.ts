@@ -64,14 +64,28 @@ export type JdAnalysis = JdAnalysisResult & { engine: 'ai' | 'demo'; analyzedAt:
 export type ChecklistKey = 'jd_reviewed' | 'resume_selected' | 'resume_tailored' | 'message_prepared' | 'answers_reviewed'
 export const CHECKLIST: readonly ChecklistKey[] = ['jd_reviewed', 'resume_selected', 'resume_tailored', 'message_prepared', 'answers_reviewed']
 
+/** Which résumé(s) this application gets: only Chinese, only English, or one of each. */
+export type StudioLanguage = ResumeLang | 'both'
+
+/** The résumé languages a choice needs, English first. */
+export const langsOf = (choice: StudioLanguage | ''): ResumeLang[] => (choice === 'both' ? ['en', 'zh'] : choice ? [choice] : [])
+
 export interface StudioState {
-  language: ResumeLang | ''
+  language: StudioLanguage | ''
   /** True once the user picked the language themselves. */
   languageSet: boolean
   trackId: string
   trackSet: boolean
+  /** Single-language applications made before "both" existed; read as the copy of that language. */
   baseResumeId: string
   tailoredResumeId: string
+  /** Base and tailored résumé per language (each language uses its own base; nothing is translated). */
+  baseIds: Partial<Record<ResumeLang, string>>
+  tailoredIds: Partial<Record<ResumeLang, string>>
+  /** Set when the user approves the job ("Prepare application"): résumés are tailored once, then it clears. */
+  autoTailor: boolean
+  /** When that automatic tailoring finished (0 = never). */
+  autoTailoredAt: number
   jdAnalysis: JdAnalysis | null
   materials: ApplicationMaterial[]
   checklist: Partial<Record<ChecklistKey, boolean>>
@@ -87,6 +101,10 @@ export const emptyStudio = (): StudioState => ({
   trackSet: false,
   baseResumeId: '',
   tailoredResumeId: '',
+  baseIds: {},
+  tailoredIds: {},
+  autoTailor: false,
+  autoTailoredAt: 0,
   jdAnalysis: null,
   materials: [],
   checklist: {},
@@ -95,6 +113,10 @@ export const emptyStudio = (): StudioState => ({
 })
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
+const idsByLang = (v: unknown): Partial<Record<ResumeLang, string>> => {
+  const r = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+  return Object.fromEntries((['en', 'zh'] as const).filter((l) => typeof r[l] === 'string' && r[l]).map((l) => [l, r[l] as string]))
+}
 
 export function parseStudio(raw: unknown, parseAnalysis: (r: unknown) => JdAnalysis | null): StudioState | undefined {
   if (!raw || typeof raw !== 'object') return undefined
@@ -122,12 +144,16 @@ export function parseStudio(raw: unknown, parseAnalysis: (r: unknown) => JdAnaly
     : []
   const checklist = r.checklist && typeof r.checklist === 'object' ? (r.checklist as Record<string, unknown>) : {}
   return {
-    language: r.language === 'en' || r.language === 'zh' ? r.language : '',
+    language: r.language === 'en' || r.language === 'zh' || r.language === 'both' ? r.language : '',
     languageSet: r.languageSet === true,
     trackId: str(r.trackId),
     trackSet: r.trackSet === true,
     baseResumeId: str(r.baseResumeId),
     tailoredResumeId: str(r.tailoredResumeId),
+    baseIds: idsByLang(r.baseIds),
+    tailoredIds: idsByLang(r.tailoredIds),
+    autoTailor: r.autoTailor === true,
+    autoTailoredAt: Number(r.autoTailoredAt) || 0,
     jdAnalysis: parseAnalysis(r.jdAnalysis),
     materials,
     checklist: Object.fromEntries(CHECKLIST.filter((k) => checklist[k] === true).map((k) => [k, true])),
@@ -141,4 +167,14 @@ export function parseJdAnalysis(raw: unknown): JdAnalysis | null {
   if (!parsed.success) return null
   const r = raw as Record<string, unknown>
   return { ...parsed.data, engine: r.engine === 'demo' ? 'demo' : 'ai', analyzedAt: Number(r.analyzedAt) || Date.now() }
+}
+
+/** The résumé this application uses (tailored before base; with both languages, English first). */
+export function studioResumeId(s: StudioState | undefined): string {
+  if (!s) return ''
+  const order = langsOf(s.language).length ? langsOf(s.language) : (['en', 'zh'] as const)
+  for (const l of order) if (s.tailoredIds[l]) return s.tailoredIds[l]!
+  if (s.tailoredResumeId) return s.tailoredResumeId
+  for (const l of order) if (s.baseIds[l]) return s.baseIds[l]!
+  return s.baseResumeId
 }

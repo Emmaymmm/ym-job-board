@@ -4,6 +4,7 @@
 import type { CareerFact } from './careerFacts'
 import type { Market } from './markets'
 import type { ParsedResume } from './schemas'
+import { withSiteLink } from './siteLink'
 
 export type ResumeLang = 'en' | 'zh'
 export const RESUME_LANGS: readonly ResumeLang[] = ['en', 'zh']
@@ -118,6 +119,11 @@ export interface ResumeVersion {
   applicationId: string
   opportunityId: string
   baseResumeId: string
+  /** The job a tailored copy is for; missing on copies made before these were stored. */
+  company?: string
+  role?: string
+  /** English country name, e.g. "Singapore". */
+  country?: string
   sections: ResumeSections
   template: ResumeTemplate
   archived: boolean
@@ -134,7 +140,15 @@ export interface ResumeVersion {
 export interface ResumeLibrary {
   tracks: ResumeTrack[]
   resumes: ResumeVersion[]
+  /**
+   * The main base résumé per language: every tailored résumé in that language starts from it,
+   * whatever the job's track. The base itself is never changed by tailoring.
+   */
+  primary: Partial<Record<ResumeLang, string>>
 }
+
+/** The main base résumé of a language, if it is still there and not archived. */
+export const primaryBase = (lib: ResumeLibrary, l: ResumeLang) => lib.resumes.find((r) => r.id === lib.primary[l] && r.kind === 'base' && !r.archived)
 
 export const DEFAULT_TRACKS: ResumeTrack[] = [
   {
@@ -253,6 +267,9 @@ export function parseResumeLibrary(raw: unknown): ResumeLibrary {
                 applicationId: str(v.applicationId),
                 opportunityId: str(v.opportunityId),
                 baseResumeId: str(v.baseResumeId),
+                ...(typeof v.company === 'string' ? { company: v.company } : {}),
+                ...(typeof v.role === 'string' ? { role: v.role } : {}),
+                ...(typeof v.country === 'string' ? { country: v.country } : {}),
                 sections: parseSections(v.sections),
                 template: v.template === 'modern' ? 'modern' : 'classic',
                 archived: v.archived === true,
@@ -265,7 +282,16 @@ export function parseResumeLibrary(raw: unknown): ResumeLibrary {
           : [],
       )
     : []
-  return { tracks, resumes }
+  // The main base per language: as saved, else the only base résumé in use for that language.
+  const saved = (r.primary && typeof r.primary === 'object' ? r.primary : {}) as Record<string, unknown>
+  const primary: Partial<Record<ResumeLang, string>> = {}
+  for (const l of RESUME_LANGS) {
+    const active = resumes.filter((v) => v.kind === 'base' && !v.archived && v.language === l)
+    const id = typeof saved[l] === 'string' && active.some((v) => v.id === saved[l]) ? (saved[l] as string) : active.length === 1 ? active[0].id : ''
+    if (id) primary[l] = id
+  }
+  // Every résumé carries the personal website link (added where missing, nothing removed).
+  return { tracks, resumes: resumes.map(withSiteLink), primary }
 }
 
 // --- Traversal ---------------------------------------------------------
@@ -347,8 +373,12 @@ export function flagFactChange(lib: ResumeLibrary, factId: string): ResumeLibrar
   }
 }
 
-/** "Company — Track — EN" */
-export const tailoredName = (company: string, trackName: string, lang: ResumeLang) => `${company} — ${trackName} — ${lang.toUpperCase()}`
+/** "Company — Role", shown in the library; language and country are shown beside it. */
+export const tailoredName = (company: string, role: string) => [company, role].map((x) => x.trim()).filter(Boolean).join(' — ')
+
+/** True when this application also has a résumé in the other language, so the file names need ENG / CN. */
+export const hasOtherLanguage = (r: ResumeVersion, all: ResumeVersion[]) =>
+  r.kind === 'tailored' && !!r.applicationId && all.some((x) => x.kind === 'tailored' && !x.archived && x.applicationId === r.applicationId && x.language !== r.language)
 
 /** Plain text, for copying and for AI context. */
 export function sectionsToText(s: ResumeSections, lang: ResumeLang): string {

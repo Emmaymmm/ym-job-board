@@ -7,6 +7,7 @@ import type { FeedbackTag } from '../../lib/feedback'
 import { formatRelativeDate, hostname } from '../../lib/format'
 import { MARKETS } from '../../lib/markets'
 import { suggestResumeLanguage, type Opportunity, type OpportunityState, type ResumeLanguage } from '../../lib/opportunities'
+import { inferCountry } from '../../lib/countries'
 import { VISA_STATES, type StrategyContext } from '../../lib/schemas'
 import { Button, Spinner } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -26,6 +27,7 @@ interface OpportunitySheetProps {
   onToggleSave: () => void
   onToggleHide: () => void
   onPrepare: () => void
+  onOneTap: () => void
   onOpenSource: () => void
   onFeedback: (tag: FeedbackTag) => void
   onOpenTracker: () => void
@@ -60,7 +62,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 /** Job Detail for a Discover opportunity. Reads the Profile; never edits it or any résumé. */
 export function OpportunitySheet(props: OpportunitySheetProps) {
-  const { opp, state, agent, profile, profileEmpty, strategy, onUpdate, onToggleSave, onToggleHide, onPrepare, onOpenSource, onFeedback, onOpenTracker, onClose } = props
+  const { opp, state, agent, profile, profileEmpty, strategy, onUpdate, onToggleSave, onToggleHide, onPrepare, onOneTap, onOpenSource, onFeedback, onOpenTracker, onClose } = props
   const { t, lang, locale } = useI18n()
   const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState('')
@@ -124,9 +126,12 @@ export function OpportunitySheet(props: OpportunitySheetProps) {
         ) : null}
         <div className="flex flex-wrap gap-2">
           {!inProgress && (
-            <Button variant="primary" onClick={onPrepare}>
-              {t(actions.prepare)}
-            </Button>
+            <>
+              <Button variant="primary" icon="sparkles" onClick={onOneTap}>
+                {t('ot.tap')}
+              </Button>
+              <Button onClick={onPrepare}>{t(actions.prepare)}</Button>
+            </>
           )}
           <a
             href={actions.open.href}
@@ -228,9 +233,9 @@ export function OpportunitySheet(props: OpportunitySheetProps) {
               value={opp.resumeLanguage}
               onChange={(resumeLanguage) => onUpdate({ resumeLanguage, resumeLanguageSet: true })}
               options={[
-                { value: 'en', label: t('d.lang.en') },
-                { value: 'zh', label: t('d.lang.zh') },
-                { value: 'undecided', label: t('d.lang.undecided') },
+                { value: 'zh', label: t('d.lang.zhOnly') },
+                { value: 'en', label: t('d.lang.enOnly') },
+                { value: 'both', label: t('d.lang.both') },
               ]}
             />
           </div>
@@ -247,7 +252,7 @@ export function OpportunitySheet(props: OpportunitySheetProps) {
             rows={8}
             value={opp.jd}
             onChange={(e) =>
-              onUpdate({ jd: e.target.value, ...(opp.resumeLanguageSet ? {} : { resumeLanguage: suggestResumeLanguage(opp.market, e.target.value) }) })
+              onUpdate({ jd: e.target.value, ...(opp.resumeLanguageSet ? {} : { resumeLanguage: suggestResumeLanguage(opp.market, e.target.value, inferCountry(opp.location)) }) })
             }
             placeholder={t('d.detail.jdPh')}
             className="block w-full resize-y bg-transparent px-4 py-3 text-[13px] leading-relaxed text-ink placeholder:text-ink-3/70 focus:outline-none"

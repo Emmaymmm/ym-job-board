@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { newAutoApply } from '../lib/autoApply'
+import { useCareer } from '../career/context'
 import { z } from 'zod'
 import { AddOpportunitySheet, type AddMode } from '../components/discover/AddOpportunitySheet'
 import { FeedbackChips } from '../components/discover/FeedbackChips'
@@ -26,7 +28,7 @@ import { SearchResultSchema, type AgentPlan, type SearchRequest, type SourceKind
 import { CRITERIA_KEY, DISCOVER_PREFS_KEY, FEEDBACK_KEY, readKey, STRATEGY_KEY } from '../lib/storage'
 import { addProposals, addUnique, isStrategyEmpty, parseCriteria, parseStrategy, toContext, upsertTerm, type MarketStrategy } from '../lib/strategy'
 import { useMarket } from '../market/context'
-import type { Job } from '../types/job'
+import type { Job, JobInput } from '../types/job'
 
 type Tab = Market | 'both'
 type FeedFilter = 'all' | 'recommended' | 'saved' | 'hidden'
@@ -139,12 +141,15 @@ interface DiscoverPageProps {
   onOpenSettings: () => void
   onOpenTracker: () => void
   onOpenStudio: (applicationId: string) => void
+  /** Change an existing application (used to start one-tap apply on it). */
+  updateJobWith: (id: string, fn: (job: Job) => Partial<JobInput>) => void
 }
 
 export function DiscoverPage(props: DiscoverPageProps) {
-  const { profileMarkdown, profileEmpty, jobs, opportunities, setOpportunities, addApplication, onOpenProfile, onOpenSettings, onOpenTracker, onOpenStudio } = props
+  const { profileMarkdown, profileEmpty, jobs, opportunities, setOpportunities, addApplication, onOpenProfile, onOpenSettings, onOpenTracker, onOpenStudio, updateJobWith } = props
   const { t, lang } = useI18n()
   const { settings, market } = useMarket()
+  const { mode: aiMode } = useCareer()
 
   // A. Market tab follows the header until changed here; All shows both markets.
   const [tabChoice, setTabChoice] = useState<{ forMarket: Market; tab: Tab }>({ forMarket: market, tab: market })
@@ -236,6 +241,23 @@ export function DiscoverPage(props: DiscoverPageProps) {
     record(o, 'prepare')
     return id
   }
+  /**
+   * One tap: prepare the application and ask for a résumé tailored to this JD. The Studio
+   * then tailors and waits for the user's confirmation; nothing is submitted here.
+   */
+  const oneTap = (o: Opportunity) => {
+    const id = prepare(o)
+    updateJobWith(id, (j) =>
+      j.autoApply
+        ? {}
+        : {
+            autoApply: { ...newAutoApply(j.link || o.sourceUrl, j.source || o.sourceName), tailorBy: aiMode === 'claude' ? 'app' : 'claude' },
+            // Without an API key the scheduled run tailors; the demo rules must not.
+            ...(aiMode !== 'claude' && j.studio ? { studio: { ...j.studio, autoTailor: false } } : {}),
+          },
+    )
+    onOpenStudio(id)
+  }
 
   // E. Strategy
   const updateMarketStrategy = (m: Market, fn: (s: MarketStrategy) => MarketStrategy) => setStrategy((prev) => ({ ...prev, [m]: fn(prev[m]) }))
@@ -324,7 +346,7 @@ export function DiscoverPage(props: DiscoverPageProps) {
   }
 
   const copyPrompt = async () => {
-    if (await copyText(agentPrompt(SEARCH_SYSTEM, searchPrompt(searchRequest('', null)), z.toJSONSchema(SearchResultSchema)))) {
+    if (await copyText(agentPrompt(SEARCH_SYSTEM, searchPrompt(searchRequest('', null), true), z.toJSONSchema(SearchResultSchema)))) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     }
@@ -509,6 +531,7 @@ export function DiscoverPage(props: DiscoverPageProps) {
               onHide={() => toggleHide(o)}
               onView={() => setDetailId(o.id)}
               onPrepare={() => setPreparedId(prepare(o))}
+              onOneTap={() => oneTap(o)}
               onOpenSource={() => record(o, 'open_source')}
             />
           ))}
@@ -577,6 +600,7 @@ export function DiscoverPage(props: DiscoverPageProps) {
           onToggleSave={() => toggleSave(detail)}
           onToggleHide={() => toggleHide(detail)}
           onPrepare={() => onOpenStudio(prepare(detail))}
+          onOneTap={() => oneTap(detail)}
           onOpenSource={() => record(detail, 'open_source')}
           onFeedback={(tag) => record(detail, 'explicit', tag)}
           onOpenTracker={() => detail.applicationId && onOpenStudio(detail.applicationId)}

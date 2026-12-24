@@ -2,6 +2,7 @@ import type { Lang } from '../i18n/context'
 import type { Market } from '../lib/markets'
 import type { FitAnalysisResult } from '../lib/schemas'
 import type { StudioState } from '../lib/studio'
+import type { AutoApply } from '../lib/autoApply'
 
 export type StageId =
   | 'wishlist'
@@ -38,6 +39,8 @@ export interface Job {
   opportunityId?: string
   /** Application Studio work for this application (Sprint 3). */
   studio?: StudioState
+  /** One-tap apply: tailoring, waiting for review, confirmed for Claude to submit, submitted. */
+  autoApply?: AutoApply
   /** Sprint 4 — dates are `YYYY-MM-DD`, only when known (never guessed). */
   followUpDate?: string
   applicationDeadline?: string

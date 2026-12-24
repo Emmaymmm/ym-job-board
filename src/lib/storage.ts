@@ -2,6 +2,7 @@ import { FitAnalysisSchema } from './schemas'
 import { isStageId } from './stages'
 import { isMarket, parseMarketSettings, type Market } from './markets'
 import { parseJdAnalysis, parseStudio } from './studio'
+import { parseAutoApply } from './autoApply'
 import type { FitAnalysis, Job } from '../types/job'
 
 export const STORAGE_KEY = 'ym-job-board:v1'
@@ -129,6 +130,7 @@ export function toJob(raw: unknown): Job | null {
     ...(typeof r.country === 'string' ? { country: r.country } : {}),
     ...(typeof r.opportunityId === 'string' && r.opportunityId ? { opportunityId: r.opportunityId } : {}),
     ...(r.studio ? { studio: parseStudio(r.studio, parseJdAnalysis) } : {}),
+    ...(parseAutoApply(r.autoApply) ? { autoApply: parseAutoApply(r.autoApply) } : {}),
     ...optionalDates(r),
     createdAt: typeof r.createdAt === 'number' ? r.createdAt : now,
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : now,

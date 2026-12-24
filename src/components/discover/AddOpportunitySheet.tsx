@@ -20,18 +20,20 @@ interface AddOpportunitySheetProps {
   onClose: () => void
 }
 
-const CITY = /(上海|北京|深圳|杭州|广州|成都|南京|苏州|武汉|西安|Shanghai|Beijing|Shenzhen|Hangzhou|Guangzhou|Kuala Lumpur|Petaling Jaya|Cyberjaya|Penang|Johor Bahru|Remote|远程)/i
-const SALARY = /(\d+(?:\.\d+)?\s*[-–~至]\s*\d+(?:\.\d+)?\s*[kK万](?:\s*[·x×]\s*\d+\s*薪)?|RM\s?[\d,]+(?:\s*[-–]\s*(?:RM\s?)?[\d,]+)?|MYR\s?[\d,]+(?:\s*[-–]\s*[\d,]+)?)/
+const CITY = /(上海|北京|深圳|杭州|广州|成都|南京|苏州|武汉|西安|Shanghai|Beijing|Shenzhen|Hangzhou|Guangzhou|Kuala Lumpur|Petaling Jaya|Cyberjaya|Penang|Johor Bahru|Singapore|新加坡|Remote|远程)/i
+const SALARY = /(\d+(?:\.\d+)?\s*[-–~至]\s*\d+(?:\.\d+)?\s*[kK万](?:\s*[·x×]\s*\d+\s*薪)?|RM\s?[\d,]+(?:\s*[-–]\s*(?:RM\s?)?[\d,]+)?|MYR\s?[\d,]+(?:\s*[-–]\s*[\d,]+)?|(?:SGD|S\$)\s?[\d,]+(?:\s*[-–]\s*(?:SGD|S\$)?\s?[\d,]+)?)/
+/** Menu text that comes along when a whole career page is copied. */
+const NAV = /^(?:\*\s*)?\[?(?:careers?|home|jobs?|job details?|early careers.*|apply(?: now)?|login|sign in|menu|search|share|back)\]?(?:\(.*\))?$/i
 
 /** Best-effort guesses from pasted text; the user confirms every field. */
 function guessFromJd(jd: string, fallbackMarket: Market): Partial<OpportunityDraft> {
-  const lines = jd.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  const lines = jd.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !NAV.test(l))
   const labelled = (re: RegExp) => lines.map((l) => l.match(re)?.[1]?.trim()).find(Boolean) ?? ''
   const title = labelled(/^(?:job title|title|position|职位(?:名称)?|岗位(?:名称)?)\s*[:：]\s*(.+)$/i) || (lines[0] && lines[0].length <= 60 ? lines[0] : '')
   const company = labelled(/^(?:company|公司(?:名称)?|employer)\s*[:：]\s*(.+)$/i) || (lines[1] && lines[1].length <= 40 && !SALARY.test(lines[1]) ? lines[1] : '')
   const location = jd.match(CITY)?.[1] ?? ''
   const cjk = (jd.match(/[一-鿿]/g) ?? []).length
-  const market: Market = /kuala|penang|cyberjaya|petaling|johor|malaysia|RM\s?\d|MYR/i.test(jd) ? 'my' : cjk > 30 ? 'cn' : fallbackMarket
+  const market: Market = /kuala|penang|cyberjaya|petaling|johor|malaysia|singapore|新加坡|SGD|RM\s?\d|MYR/i.test(jd) ? 'my' : cjk > 30 ? 'cn' : fallbackMarket
   return { title, company, location, salary: jd.match(SALARY)?.[1] ?? '', market }
 }
 
@@ -64,6 +66,11 @@ export function AddOpportunitySheet({ initialMode, market, existing, onAdd, onVi
     notes: '',
   })
   const set = <K extends keyof OpportunityDraft>(k: K, v: OpportunityDraft[K]) => {
+    // A whole posting pasted into a one-line field belongs in the JD.
+    if ((k === 'title' || k === 'company') && typeof v === 'string' && v.length > 150) {
+      setD((x) => ({ ...x, jd: x.jd || v }))
+      return
+    }
     if (k === 'title' || k === 'company') setTouched(true)
     setDupIgnored(false)
     setD((x) => ({ ...x, [k]: v }))

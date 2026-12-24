@@ -23,7 +23,9 @@ export function ForgePage({ resumeId, jobs, jobId, onBack }: { resumeId: string;
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   // What to send once Forge is ready, taken when the page opens (not on every library change).
-  const [first] = useState(() => (resume ? { doc: resume.forge ?? toForgeDoc(resume), jd, name: resume.name } : null))
+  // A tailored copy without its own A4 copy yet: its tailored text in its base's A4 layout.
+  const like = resume?.kind === 'tailored' ? library.resumes.find((r) => r.id === resume.baseResumeId)?.forge : undefined
+  const [first] = useState(() => (resume ? { doc: resume.forge ?? toForgeDoc(resume, like), jd, name: resume.name } : null))
   const initial = useRef<{ doc: ForgeDoc; jd: string; name: string } | null>(first)
 
   useEffect(() => {
@@ -62,7 +64,7 @@ export function ForgePage({ resumeId, jobs, jobId, onBack }: { resumeId: string;
   const restart = () => {
     if (!confirm(t('forge.restartConfirm'))) return
     setLibrary((l) => ({ ...l, resumes: l.resumes.map((r) => (r.id === resumeId ? { ...r, forge: undefined, forgeUpdatedAt: undefined } : r)) }))
-    initial.current = { doc: toForgeDoc(resume), jd, name: resume.name }
+    initial.current = { doc: toForgeDoc(resume, like), jd, name: resume.name }
     setStatus('loading')
     setReloadKey((k) => k + 1)
   }
