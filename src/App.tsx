@@ -135,7 +135,7 @@ export default function App() {
   // Interview goals count only real records: finished practice sessions, written reviews, confirmed story answers.
   useApplyBridge({ jobs, library, updateJobWith })
   useClaudeResults(jobs, updateJobWith)
-  useClaudeJobInfo(jobs, updateJobWith)
+  useClaudeJobInfo(jobs, updateJobWith, opportunities, setOpportunities)
   const assistant = useApplicationAssistant({ jobs, opportunities, addJob, updateJobWith })
   const { practice, reviews, stories } = interviewsApi
   const interviewProgress = useMemo(
