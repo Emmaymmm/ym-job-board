@@ -1713,6 +1713,7 @@ export const en = {
   'sf.thin': "The JD saved for this job is too short to break down. Paste the full JD above.",
   'rs.detail': "Edit line by line, or tailor again",
   'rs.hideDetail': "Hide the editor",
+  'jd.missing': "Missing JD",
 }
 
 export type MessageKey = keyof typeof en

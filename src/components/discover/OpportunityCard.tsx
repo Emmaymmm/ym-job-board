@@ -52,6 +52,12 @@ export function OpportunityCard({ opp, state, onSave, onHide, onView, onPrepare,
       </div>
 
       <p className="mt-2 text-[12px] leading-relaxed text-ink-3">{meta.join('  ·  ')}</p>
+      {!opp.jd.trim() && (
+        <p className="mt-2 inline-flex w-fit items-center gap-1 rounded-full bg-[#fcf6ea] px-2 py-0.5 text-[11px] font-medium text-[#94701f]">
+          <Icon name="warning" className="size-3" />
+          {t('jd.missing')}
+        </p>
+      )}
 
       {(reasons.length > 0 || concern) && (
         <div className="mt-3 flex flex-col gap-2 text-[12.5px] leading-relaxed">

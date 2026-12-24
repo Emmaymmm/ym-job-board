@@ -1715,4 +1715,5 @@ export const zh: Record<MessageKey, string> = {
   'sf.thin': "这个岗位存的 JD 太短，拆解不出来。在上面贴完整 JD 就有了。",
   'rs.detail': "逐条修改，或重新定制",
   'rs.hideDetail': "收起编辑器",
+  'jd.missing': "缺 JD",
 }

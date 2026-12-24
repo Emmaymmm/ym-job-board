@@ -118,6 +118,7 @@ async function runWithSubmit<T>(client: Anthropic, opts: {
   submitDescription: string
   schema: z.ZodType<T>
   effort: 'low' | 'medium' | 'high'
+  maxTokens?: number
 }): Promise<T> {
   const submitTool: Anthropic.Beta.BetaTool = {
     name: opts.submitName,
@@ -132,7 +133,7 @@ async function runWithSubmit<T>(client: Anthropic, opts: {
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const response = await client.beta.messages.create({
       model: MODEL,
-      max_tokens: 16000,
+      max_tokens: opts.maxTokens ?? 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: opts.effort },
@@ -277,7 +278,12 @@ export function createRoutes(client: () => Anthropic): Record<string, (body: unk
     return runWithSubmit(client(), {
       system: SEARCH_SYSTEM,
       prompt: searchPrompt({ ...req, limit: Math.min(Math.max(req.limit || 8, 1), 20) }),
-      serverTools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 12 }],
+      // Fetch opens each posting so its full JD comes in with it.
+      serverTools: [
+        { type: 'web_search_20260209', name: 'web_search', max_uses: 12 },
+        { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 20 },
+      ],
+      maxTokens: 32000,
       submitName: 'submit_opportunities',
       submitDescription: 'Submit the open roles you found for the candidate.',
       schema: SearchResultSchema,
