@@ -4,6 +4,8 @@ import type { Opportunity } from '../../lib/opportunities'
 import type { ResumeLang, ResumeTrack, ResumeVersion } from '../../lib/resumes'
 import type { SourceKind } from '../../lib/schemas'
 import type { StudioLanguage, StudioState } from '../../lib/studio'
+import type { TailorResult } from '../../lib/schemas'
+import type { AutoTailorState, TailorKind } from './useTailor'
 import type { Job, JobInput } from '../../types/job'
 
 export interface LangResumes {
@@ -43,6 +45,10 @@ export interface StudioCtx {
   factLines: string[]
   relevant: CareerFact[]
   profileNotes: string
+  /** Tailor one language's résumé on its own tailored copy (made from that language's base if needed). */
+  tailorLang: (l: ResumeLang, kind: TailorKind) => Promise<TailorResult>
+  /** Progress of the automatic tailoring that follows the user's approval. */
+  autoTailor: AutoTailorState
   goto: (step: StudioStep) => void
   onOpenLibrary: () => void
 }

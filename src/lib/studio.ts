@@ -82,6 +82,10 @@ export interface StudioState {
   /** Base and tailored résumé per language (each language uses its own base; nothing is translated). */
   baseIds: Partial<Record<ResumeLang, string>>
   tailoredIds: Partial<Record<ResumeLang, string>>
+  /** Set when the user approves the job ("Prepare application"): résumés are tailored once, then it clears. */
+  autoTailor: boolean
+  /** When that automatic tailoring finished (0 = never). */
+  autoTailoredAt: number
   jdAnalysis: JdAnalysis | null
   materials: ApplicationMaterial[]
   checklist: Partial<Record<ChecklistKey, boolean>>
@@ -99,6 +103,8 @@ export const emptyStudio = (): StudioState => ({
   tailoredResumeId: '',
   baseIds: {},
   tailoredIds: {},
+  autoTailor: false,
+  autoTailoredAt: 0,
   jdAnalysis: null,
   materials: [],
   checklist: {},
@@ -146,6 +152,8 @@ export function parseStudio(raw: unknown, parseAnalysis: (r: unknown) => JdAnaly
     tailoredResumeId: str(r.tailoredResumeId),
     baseIds: idsByLang(r.baseIds),
     tailoredIds: idsByLang(r.tailoredIds),
+    autoTailor: r.autoTailor === true,
+    autoTailoredAt: Number(r.autoTailoredAt) || 0,
     jdAnalysis: parseAnalysis(r.jdAnalysis),
     materials,
     checklist: Object.fromEntries(CHECKLIST.filter((k) => checklist[k] === true).map((k) => [k, true])),

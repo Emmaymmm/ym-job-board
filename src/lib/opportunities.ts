@@ -4,6 +4,7 @@
 import { isMarket, type Market } from './markets'
 import { normalizeUrl } from './format'
 import { CHINA, inferCountry } from './countries'
+import { emptyStudio } from './studio'
 import { clampScore } from './score'
 import { OpportunityAnalysisSchema, SOURCE_KINDS, VISA_STATES, type OpportunityAnalysisResult, type SearchOpportunity, type SourceKind, type VisaState } from './schemas'
 import type { Job } from '../types/job'
@@ -277,5 +278,7 @@ export function applicationFromOpportunity(o: Opportunity): Omit<Job, 'id' | 'cr
     analysis: null,
     market: o.market,
     opportunityId: o.id,
+    // Preparing an opportunity is the user's approval: the Studio tailors its résumé(s) once, on opening.
+    studio: { ...emptyStudio(), autoTailor: true },
   }
 }

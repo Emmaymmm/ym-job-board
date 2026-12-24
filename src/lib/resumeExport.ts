@@ -9,6 +9,31 @@ const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
 const units = (list: ResumeSections['skills']) => list.map((u) => clean(u.text)).filter(Boolean)
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+// Web addresses (portfolio, LinkedIn, GitHub…) become clickable links in exports. E-mail addresses stay
+// plain text, as Singapore résumé guidance asks. Trailing punctuation is not part of the link.
+const URL_RE = /(?<![@\w./-])((?:https?:\/\/)?(?:www\.)?(?:[a-z0-9-]+\.)+(?:com|net|org|io|me|dev|app|site|ai|co|sg|my|cn|hk|uk|xyz|page|info|design|link|tech)(?:\/[^\s|,;，；、）)]*)?)(?![\w@-])/gi
+
+/** Text split into plain pieces and links: [{ text, href? }]. */
+export function linkParts(text: string): { text: string; href?: string }[] {
+  const out: { text: string; href?: string }[] = []
+  let last = 0
+  for (const m of text.matchAll(URL_RE)) {
+    let url = m[1]
+    const trail = /[.。:：!！?？'"’”]+$/.exec(url)?.[0] ?? ''
+    url = url.slice(0, url.length - trail.length)
+    const at = m.index!
+    if (at > last) out.push({ text: text.slice(last, at) })
+    out.push({ text: url, href: /^https?:\/\//i.test(url) ? url : `https://${url}` })
+    last = at + url.length
+  }
+  if (last < text.length) out.push({ text: text.slice(last) })
+  return out
+}
+
+/** Escaped HTML with every web address as a blue, underlined link. */
+const linked = (text: string) => linkParts(text).map((p) => (p.href ? `<a href="${esc(p.href)}">${esc(p.text)}</a>` : esc(p.text))).join('')
+const LINK_CSS = `  a { color: #0563c1; text-decoration: underline; text-underline-offset: 1.5pt; }\n`
+
 /** "数据驱动商家分层：面向…" / "Data: SQL…" → a short lead-in label, printed bold. */
 export function splitLabel(text: string): { label: string; rest: string } | null {
   const m = /^([^:：]{1,18}[:：])\s*(.+)$/s.exec(text)
@@ -111,7 +136,7 @@ function classicParts(r: ResumeVersion): HtmlParts {
   const sans = `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`
   const bullet = (t: string) => {
     const l = splitLabel(t)
-    return `<li>${l ? `<b>${esc(l.label)}</b>${esc(l.rest)}` : esc(t)}</li>`
+    return `<li>${l ? `<b>${esc(l.label)}</b>${linked(l.rest)}` : linked(t)}</li>`
   }
   const entry = (e: ResumeEntry) => {
     const bullets = units(e.units)
@@ -125,7 +150,7 @@ function classicParts(r: ResumeVersion): HtmlParts {
   }
   const block = (key: SectionKey) => {
     const title = esc(sectionTitle(s, r.language, key))
-    if (key === 'summary') return clean(s.summary.text) && `<section><h2>${title}</h2><p>${esc(clean(s.summary.text))}</p></section>`
+    if (key === 'summary') return clean(s.summary.text) && `<section><h2>${title}</h2><p>${linked(clean(s.summary.text))}</p></section>`
     if (key === 'skills') return units(s.skills).length && `<section><h2>${title}</h2><ul>${units(s.skills).map(bullet).join('')}</ul></section>`
     const list = s[key].filter((e) => hasHead(e) || units(e.units).length)
     return list.length && `<section><h2>${title}</h2>${list.map(entry).join('')}</section>`
@@ -135,7 +160,7 @@ function classicParts(r: ResumeVersion): HtmlParts {
     lang: zh ? 'zh-CN' : 'en',
     page: 'size: A4; margin: 0;',
     css: `
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+${LINK_CSS}  * { box-sizing: border-box; margin: 0; padding: 0; }
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { background: #fff; color: #111; font: 10pt/1.34 ${serif}; }
   .page { position: relative; width: 210mm; margin: 0 auto; padding: 9mm 14mm 8mm; background: #fff; }
@@ -162,7 +187,7 @@ function classicParts(r: ResumeVersion): HtmlParts {
   ${photo}
   <div class="head">
     ${clean(s.name) ? `<h1>${esc(clean(s.name))}</h1>` : ''}
-    ${contactLines(s).map((l) => `<div class="contact">${esc(l)}</div>`).join('')}
+    ${contactLines(s).map((l) => `<div class="contact">${linked(l)}</div>`).join('')}
   </div>
   ${sectionOrder('classic').map(block).filter(Boolean).join('\n')}
 </div>`,
@@ -180,15 +205,15 @@ function modernParts(r: ResumeVersion): HtmlParts {
     return `
     <div class="entry">
       ${head ? `<div class="row"><span class="what"><strong>${esc(clean(e.heading))}</strong>${e.subheading.trim() ? `<span class="sub">${esc(clean(e.subheading))}</span>` : ''}</span><span class="dates">${esc(clean(e.dates))}</span></div>` : ''}
-      ${bullets.length ? `<ul>${bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+      ${bullets.length ? `<ul>${bullets.map((b) => `<li>${linked(b)}</li>`).join('')}</ul>` : ''}
     </div>`
   }
   const sections = sectionOrder('modern')
     .map((k) =>
       k === 'summary'
-        ? clean(s.summary.text) && `<section><h2>${title(k)}</h2><p>${esc(clean(s.summary.text))}</p></section>`
+        ? clean(s.summary.text) && `<section><h2>${title(k)}</h2><p>${linked(clean(s.summary.text))}</p></section>`
         : k === 'skills'
-          ? units(s.skills).length && `<section><h2>${title(k)}</h2>${units(s.skills).map((u) => `<p class="skill">${esc(u)}</p>`).join('')}</section>`
+          ? units(s.skills).length && `<section><h2>${title(k)}</h2>${units(s.skills).map((u) => `<p class="skill">${linked(u)}</p>`).join('')}</section>`
           : s[k].length && `<section><h2>${title(k)}</h2>${s[k].map(entry).join('')}</section>`,
     )
     .filter(Boolean)
@@ -196,7 +221,7 @@ function modernParts(r: ResumeVersion): HtmlParts {
     lang: zh ? 'zh-CN' : 'en',
     page: 'size: A4; margin: 16mm 17mm 17mm;',
     css: `
-  * { box-sizing: border-box; }
+${LINK_CSS}  * { box-sizing: border-box; }
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { margin: 0; background: #fff; color: #1d1d1f;
     font: ${zh ? '10.5pt/1.65' : '10.5pt/1.45'} ${zh ? '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' : '-apple-system, "Helvetica Neue", Calibri, Arial, sans-serif'}; }
@@ -219,7 +244,7 @@ function modernParts(r: ResumeVersion): HtmlParts {
 `,
     body: `<div class="page">
   ${clean(s.name) ? `<h1>${esc(clean(s.name))}</h1>` : ''}
-  ${contactLines(s).length ? `<div class="contact">${esc(contactLines(s).join('  |  '))}</div>` : ''}
+  ${contactLines(s).length ? `<div class="contact">${linked(contactLines(s).join('  |  '))}</div>` : ''}
   ${sections.join('\n')}
 </div>`,
   }
@@ -270,7 +295,7 @@ const MARGIN = { top: 964, bottom: 964, left: 1020, right: 1020 } // ≈ 1.7 / 1
 const CLASSIC_MARGIN = { top: 567, bottom: 510, left: 794, right: 794 } // ≈ 1.0 / 0.9 / 1.4 cm
 
 export async function buildDocx(r: ResumeVersion): Promise<Blob> {
-  const { AlignmentType, BorderStyle, Document, LevelFormat, Packer, Paragraph, TabStopType, TextRun } = await import('docx')
+  const { AlignmentType, BorderStyle, Document, ExternalHyperlink, LevelFormat, Packer, Paragraph, TabStopType, TextRun } = await import('docx')
   const s = r.sections
   const zh = r.language === 'zh'
   const classic = r.template !== 'modern'
@@ -289,9 +314,16 @@ export async function buildDocx(r: ResumeVersion): Promise<Blob> {
   const body = classic ? 19 : 21 // half-points
   const run = (text: string, o: { bold?: boolean; italics?: boolean; size?: number; color?: string; spacing?: number } = {}) =>
     new TextRun({ text, font: o.bold ? strong : font, language, size: o.size ?? body, bold: o.bold, italics: o.italics, color: o.color, characterSpacing: o.spacing })
+  /** Text runs with every web address as a blue, underlined hyperlink. */
+  const runs = (text: string, o: Parameters<typeof run>[1] = {}) =>
+    linkParts(text).map((p) =>
+      p.href
+        ? new ExternalHyperlink({ link: p.href, children: [new TextRun({ text: p.text, font: o.bold ? strong : font, language, size: o.size ?? body, bold: o.bold, color: '0563C1', underline: {} })] })
+        : run(p.text, o),
+    )
   const labelled = (text: string) => {
     const l = classic ? splitLabel(text) : null
-    return l ? [run(l.label, { bold: true }), run(l.rest)] : [run(text)]
+    return l ? [run(l.label, { bold: true }), ...runs(l.rest)] : runs(text)
   }
 
   const heading = (text: string) =>
@@ -306,8 +338,8 @@ export async function buildDocx(r: ResumeVersion): Promise<Blob> {
   const center = classic ? AlignmentType.CENTER : undefined
   if (clean(s.name)) children.push(new Paragraph({ alignment: center, spacing: { after: 40, line: 240 }, children: [run(clean(s.name), { bold: true, size: classic ? 40 : zh ? 38 : 40, spacing: zh ? 30 : 0 })] }))
   const contact = contactLines(s)
-  if (classic) contact.forEach((c, i) => children.push(new Paragraph({ alignment: center, spacing: { after: i === contact.length - 1 ? 80 : 0, line: 240 }, children: [run(c)] })))
-  else if (contact.length) children.push(new Paragraph({ spacing: { after: 100, line: 240 }, children: [run(contact.join('  |  '), { size: 19, color: '555555' })] }))
+  if (classic) contact.forEach((c, i) => children.push(new Paragraph({ alignment: center, spacing: { after: i === contact.length - 1 ? 80 : 0, line: 240 }, children: runs(c) })))
+  else if (contact.length) children.push(new Paragraph({ spacing: { after: 100, line: 240 }, children: runs(contact.join('  |  '), { size: 19, color: '555555' }) }))
 
   const bulletPara = (b: string, keepNext: boolean) =>
     new Paragraph({ numbering: { reference: 'resume-bullets', level: 0 }, keepLines: true, keepNext, spacing: { after: classic ? 0 : 30, line }, children: labelled(b) })
@@ -315,7 +347,7 @@ export async function buildDocx(r: ResumeVersion): Promise<Blob> {
   for (const k of sectionOrder(r.template)) {
     const title = sectionTitle(s, r.language, k)
     if (k === 'summary') {
-      if (clean(s.summary.text)) children.push(heading(title), new Paragraph({ spacing: { after: 40, line }, children: [run(clean(s.summary.text))] }))
+      if (clean(s.summary.text)) children.push(heading(title), new Paragraph({ spacing: { after: 40, line }, children: runs(clean(s.summary.text)) }))
       continue
     }
     if (k === 'skills') {
@@ -328,7 +360,7 @@ export async function buildDocx(r: ResumeVersion): Promise<Blob> {
           continue
         }
         const m = /^([^:：]{1,24})([:：])\s*(.+)$/.exec(skill)
-        children.push(new Paragraph({ spacing: { after: 30, line }, children: m ? [run(`${m[1]}${m[2]}${m[2] === ':' ? ' ' : ''}`, { bold: true }), run(m[3])] : [run(skill)] }))
+        children.push(new Paragraph({ spacing: { after: 30, line }, children: m ? [run(`${m[1]}${m[2]}${m[2] === ':' ? ' ' : ''}`, { bold: true }), ...runs(m[3])] : runs(skill) }))
       }
       continue
     }
