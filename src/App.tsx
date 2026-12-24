@@ -15,6 +15,8 @@ import { EmptyDevice } from './components/EmptyDevice'
 import { useApplyBridge } from './lib/applyBridge'
 import { useClaudeResults } from './lib/useClaudeResults'
 import { useClaudeJobInfo } from './lib/useClaudeJobInfo'
+import { useMailUpdates } from './lib/useMailUpdates'
+import { MailUpdates } from './components/MailUpdates'
 import { CountryFilter } from './components/CountryFilter'
 import { countryOf, matchesCountry, parseCountryFilter } from './lib/countries'
 import { useJobs } from './hooks/useJobs'
@@ -136,6 +138,7 @@ export default function App() {
   useApplyBridge({ jobs, library, updateJobWith })
   useClaudeResults(jobs, updateJobWith)
   useClaudeJobInfo(jobs, updateJobWith, opportunities, setOpportunities)
+  const mail = useMailUpdates(jobs, addJob, updateJobWith, deleteJob)
   const assistant = useApplicationAssistant({ jobs, opportunities, addJob, updateJobWith })
   const { practice, reviews, stories } = interviewsApi
   const interviewProgress = useMemo(
@@ -235,6 +238,7 @@ export default function App() {
           <>
             <EmptyDevice empty={!jobs.length && !opportunities.length && !library.resumes.length} onOpenCloud={() => setModal({ mode: 'data', focus: 'cloud' })} />
             <ApplyQueue jobs={jobs} onOpen={openStudio} />
+            <MailUpdates jobs={jobs} pending={mail.pending} recent={mail.recent} onOpen={openEdit} onLink={mail.link} onAdd={mail.add} onIgnore={mail.ignore} onUndo={mail.undo} />
             <Summary jobs={marketJobs} filter={countryFilter} />
             <ResumesSummary
               onViewAll={() => {
