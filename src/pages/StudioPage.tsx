@@ -21,7 +21,7 @@ import { factLine, relevantFacts } from '../lib/careerFacts'
 import { MARKETS } from '../lib/markets'
 import { inferSource, suggestResumeLanguage, type Opportunity } from '../lib/opportunities'
 import type { Profile } from '../types/job'
-import type { ResumeLang } from '../lib/resumes'
+import { primaryBase, type ResumeLang } from '../lib/resumes'
 import { STAGE_META } from '../lib/stages'
 import { emptyStudio, langsOf, type StudioLanguage, type StudioState } from '../lib/studio'
 import { CHINA, countryLabel, countryOf } from '../lib/countries'
@@ -99,7 +99,12 @@ function StudioWorkspace({ job, updateJobWith, opportunities, setOpportunities, 
   const fallbackTrack = [...library.tracks].sort((a, b) => langs.filter((l) => hasBase(b.id, l)).length - langs.filter((l) => hasBase(a.id, l)).length).find((x) => langs.some((l) => hasBase(x.id, l)))
   const track = library.tracks.find((x) => x.id === (studio.trackId || studio.jdAnalysis?.suggestedTrackId)) ?? fallbackTrack
   const resumesFor = (l: ResumeLang): LangResumes => {
-    const bases = library.resumes.filter((r) => r.kind === 'base' && !r.archived && r.trackId === track?.id && r.language === l).sort((a, b) => b.version - a.version)
+    // The main base of this language comes first, whatever the track; then the track's other bases.
+    const main = primaryBase(library, l)
+    const bases = [
+      ...(main ? [main] : []),
+      ...library.resumes.filter((r) => r.kind === 'base' && !r.archived && r.trackId === track?.id && r.language === l && r.id !== main?.id).sort((a, b) => b.version - a.version),
+    ]
     const base = bases.find((r) => r.id === (studio.baseIds[l] || studio.baseResumeId)) ?? bases[0]
     // Copies made before "both" existed are found through the old single id, if they're this language.
     const found = library.resumes.find((r) => r.id === (studio.tailoredIds[l] || studio.tailoredResumeId))

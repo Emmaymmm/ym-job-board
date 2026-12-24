@@ -3,6 +3,7 @@
 import type { Market } from './markets'
 import { allUnits, cloneSections, ENTRY_SECTIONS, findUnit, isProtected, mapUnit, reorderEntries, tailoredName, type ResumeSections, type ResumeVersion } from './resumes'
 import type { TailorRequest, TailorResult } from './schemas'
+import { currentSections } from './forge'
 
 const SECTION_NAME: Record<string, string> = { experience: 'Experience', projects: 'Projects', education: 'Education' }
 
@@ -67,7 +68,11 @@ export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; r
     company: opts.company,
     role: opts.role,
     country: opts.country,
-    sections: cloneSections(base.sections),
+    // Start from what the user sees in the A4 editor when that is newer than the library text.
+    sections: cloneSections(currentSections(base)),
+    // The copy gets its own A4 layout, built from its tailored text (the base's layout style is reused on opening).
+    forge: undefined,
+    forgeUpdatedAt: undefined,
     archived: false,
     ignoredFactIds: [],
     createdAt: now,
