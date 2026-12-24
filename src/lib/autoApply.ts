@@ -38,6 +38,50 @@ export interface TailorRequestSpec {
   langs: ('en' | 'zh')[]
   bases: Partial<Record<'en' | 'zh', string>>
   trackId: string
+  /**
+   * The base's current content as tailoring lines, with position ids (exp-0, exp-0-1, skill-2…)
+   * that stay valid for the copy made later. What the scheduled run reads.
+   */
+  inputs?: Partial<Record<'en' | 'zh', TailorLines>>
+}
+
+export interface TailorLines {
+  editable: string[]
+  protectedUnits: string[]
+  entries: { experience: string[]; projects: string[] }
+}
+
+type Sections = {
+  summary: { id: string }
+  experience: { id: string; units: { id: string }[] }[]
+  projects: { id: string; units: { id: string }[] }[]
+  education: { id: string; units: { id: string }[] }[]
+  skills: { id: string }[]
+}
+const SHORT = { experience: 'exp', projects: 'proj', education: 'edu' } as const
+
+/** Position id → real id, for every entry and unit, in a fixed walk order. */
+export function positionIds(s: Sections): Map<string, string> {
+  const m = new Map<string, string>([['summary', s.summary.id]])
+  for (const k of ['experience', 'projects', 'education'] as const)
+    s[k].forEach((e, i) => {
+      m.set(`${SHORT[k]}-${i}`, e.id)
+      e.units.forEach((u, j) => m.set(`${SHORT[k]}-${i}-${j}`, u.id))
+    })
+  s.skills.forEach((u, i) => m.set(`skill-${i}`, u.id))
+  return m
+}
+
+/** The same sections with position ids in place of real ones. */
+export function withPositionIds<T extends Sections>(s: T): T {
+  return {
+    ...s,
+    summary: { ...s.summary, id: 'summary' },
+    ...Object.fromEntries(
+      (['experience', 'projects', 'education'] as const).map((k) => [k, s[k].map((e, i) => ({ ...e, id: `${SHORT[k]}-${i}`, units: e.units.map((u, j) => ({ ...u, id: `${SHORT[k]}-${i}-${j}` })) }))]),
+    ),
+    skills: s.skills.map((u, i) => ({ ...u, id: `skill-${i}` })),
+  } as T
 }
 
 /** Written only by Claude's scheduled run (synced down, never uploaded by the app). */
@@ -154,5 +198,14 @@ function parseRequest(raw: unknown): TailorRequestSpec | undefined {
   if (!langs.length) return undefined
   const b = r.bases && typeof r.bases === 'object' ? (r.bases as Record<string, unknown>) : {}
   const bases = Object.fromEntries(langs.filter((l) => typeof b[l] === 'string' && b[l]).map((l) => [l, b[l] as string]))
-  return { langs, bases, trackId: typeof r.trackId === 'string' ? r.trackId : '' }
+  const inp = r.inputs && typeof r.inputs === 'object' ? (r.inputs as Record<string, unknown>) : {}
+  const lines = (v: unknown): TailorLines | null => {
+    if (!v || typeof v !== 'object') return null
+    const x = v as Record<string, unknown>
+    const strs = (a: unknown) => (Array.isArray(a) ? a.filter((t): t is string => typeof t === 'string') : [])
+    const e = (x.entries && typeof x.entries === 'object' ? x.entries : {}) as Record<string, unknown>
+    return { editable: strs(x.editable), protectedUnits: strs(x.protectedUnits), entries: { experience: strs(e.experience), projects: strs(e.projects) } }
+  }
+  const inputs = Object.fromEntries(langs.flatMap((l) => (lines(inp[l]) ? [[l, lines(inp[l])!]] : [])))
+  return { langs, bases, trackId: typeof r.trackId === 'string' ? r.trackId : '', ...(Object.keys(inputs).length ? { inputs } : {}) }
 }

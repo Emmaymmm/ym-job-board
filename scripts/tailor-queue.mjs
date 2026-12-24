@@ -5,6 +5,7 @@
 //   node scripts/tailor-queue.mjs list <data-repo-dir>            → JSON tasks waiting to be tailored
 //   node scripts/tailor-queue.mjs add  <data-repo-dir> <answers>  → checks the answers, appends them to data/claude-results.json
 //
+// Ids in the lines are position ids (summary, exp-0, exp-0-1, proj-1, skill-2…); answers use them as given.
 // An answer is { jobId, requestedAt, language, baseResumeId, result } where result follows TailorSchema
 // (src/lib/schemas.ts) and the rules in TAILOR_SYSTEM (src/lib/studioPrompts.ts). The app turns each
 // answer into a tailored copy of that base résumé; base résumés are never changed.
@@ -46,6 +47,17 @@ function inputs(s) {
   }
 }
 
+const SHORT = { experience: 'exp', projects: 'proj', education: 'edu' }
+/** Same as withPositionIds() in src/lib/autoApply.ts. */
+const positional = (s) => ({
+  ...s,
+  summary: { ...s.summary, id: 'summary' },
+  ...Object.fromEntries(['experience', 'projects', 'education'].map((k) => [k, (s[k] ?? []).map((e, i) => ({ ...e, id: `${SHORT[k]}-${i}`, units: (e.units ?? []).map((u, j) => ({ ...u, id: `${SHORT[k]}-${i}-${j}` })) }))])),
+  skills: (s.skills ?? []).map((u, i) => ({ ...u, id: `skill-${i}` })),
+})
+/** The lines the app saved with the request (the base's current A4 content), else the library text. */
+const linesFor = (j, l, base) => j.autoApply.request.inputs?.[l] ?? (base ? inputs(positional(base.sections)) : null)
+
 const waiting = jobs.filter((j) => j.autoApply?.state === 'tailoring' && j.autoApply.tailorBy === 'claude' && j.autoApply.request?.langs?.length)
 const answered = (j, l) => results.some((r) => r.jobId === j.id && r.requestedAt === j.autoApply.requestedAt && r.language === l)
 
@@ -66,7 +78,8 @@ if (cmd === 'list') {
         jd,
         languages: langs.map((l) => {
           const base = library.resumes.find((r) => r.id === j.autoApply.request.bases[l] && r.kind === 'base')
-          return base ? { language: l, baseResumeId: base.id, trackName: library.tracks.find((t) => t.id === base.trackId)?.name ?? '', ...inputs(base.sections) } : { language: l, error: 'base résumé not found' }
+          const lines = linesFor(j, l, base)
+          return base && lines ? { language: l, baseResumeId: base.id, trackName: library.tracks.find((t) => t.id === base.trackId)?.name ?? '', ...lines } : { language: l, error: 'base résumé not found' }
         }),
       },
     ]
@@ -84,7 +97,7 @@ if (cmd === 'list') {
       console.error(`skip ${a.jobId} ${a.language}: no waiting request or base`)
       continue
     }
-    const { editable } = inputs(base.sections)
+    const { editable } = linesFor(j, a.language, base)
     const editableIds = new Set(editable.map((l) => l.slice(1, l.indexOf(']'))))
     const r = a.result ?? {}
     const rewrites = (r.rewrites ?? []).filter((w) => editableIds.has(w.unitId) && typeof w.text === 'string' && w.text.trim())

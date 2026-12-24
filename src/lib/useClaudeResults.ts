@@ -3,7 +3,7 @@
 // language's base the request named. The base is never changed. The app never writes the key.
 import { useEffect, useState } from 'react'
 import { useCareer } from '../career/context'
-import { CLAUDE_RESULTS_KEY, parseClaudeResults, type ClaudeResult } from './autoApply'
+import { CLAUDE_RESULTS_KEY, parseClaudeResults, positionIds, type ClaudeResult } from './autoApply'
 import { countryOf } from './countries'
 import { physicalKey, readKey } from './storage'
 import { applyQuick, makeTailoredCopy } from './tailor'
@@ -43,7 +43,7 @@ export function useClaudeResults(jobs: Job[], updateJobWith: (id: string, fn: (j
         }
         const version = library.resumes.filter((x) => x.kind === 'tailored' && x.applicationId === job.id && x.language === r.language).length + 1
         const copy = makeTailoredCopy(base, { company: job.company, role: job.role, country: countryOf(job), applicationId: job.id, opportunityId: job.opportunityId ?? '', market: job.market, version })
-        made.push({ ...copy, sections: applyQuick(copy.sections, toCopyIds(base, copy, r.result as TailorResult)) })
+        made.push({ ...copy, sections: applyQuick(copy.sections, toCopyIds(copy, r.result as TailorResult)) })
       }
       if (made.length) setLibrary((l) => ({ ...l, resumes: [...l.resumes, ...made] }))
       updateJobWith(job.id, (j) => {
@@ -65,16 +65,9 @@ export function useClaudeResults(jobs: Job[], updateJobWith: (id: string, fn: (j
   }, [results, jobs])
 }
 
-/** The run answers with the base's ids; a tailored copy has its own (units keep originId, entries keep their order). */
-function toCopyIds(base: ResumeVersion, copy: ResumeVersion, r: TailorResult): TailorResult {
-  const units = new Map<string, string>()
-  const all = (x: ResumeVersion) => [x.sections.summary, ...(['experience', 'projects', 'education'] as const).flatMap((k) => x.sections[k].flatMap((e) => e.units)), ...x.sections.skills]
-  for (const u of all(copy)) if (u.originId) units.set(u.originId, u.id)
-  const entry = (k: 'experience' | 'projects') => (id: string) => copy.sections[k][base.sections[k].findIndex((e) => e.id === id)]?.id ?? id
-  return {
-    ...r,
-    experienceOrder: r.experienceOrder.map(entry('experience')),
-    projectOrder: r.projectOrder.map(entry('projects')),
-    rewrites: r.rewrites.map((w) => ({ ...w, unitId: units.get(w.unitId) ?? w.unitId })),
-  }
+/** The run answers with position ids (see withPositionIds); the copy has the same layout. */
+function toCopyIds(copy: ResumeVersion, r: TailorResult): TailorResult {
+  const ids = positionIds(copy.sections)
+  const id = (x: string) => ids.get(x) ?? x
+  return { ...r, experienceOrder: r.experienceOrder.map(id), projectOrder: r.projectOrder.map(id), rewrites: r.rewrites.map((w) => ({ ...w, unitId: id(w.unitId) })) }
 }

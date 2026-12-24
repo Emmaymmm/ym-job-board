@@ -3,7 +3,9 @@ import { useCareer } from '../../career/context'
 import { useI18n } from '../../i18n/context'
 import type { MessageKey } from '../../i18n/en'
 import { todayISO } from '../../lib/format'
-import { newAutoApply, type AutoApply } from '../../lib/autoApply'
+import { newAutoApply, withPositionIds, type AutoApply } from '../../lib/autoApply'
+import { currentSections } from '../../lib/forge'
+import { tailorInputs } from '../../lib/tailor'
 import { Button, Spinner } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import type { StudioCtx } from './types'
@@ -38,7 +40,9 @@ export function OneTapRunner({ ctx }: { ctx: StudioCtx }) {
       }
       if (!a.request) {
         const bases = Object.fromEntries(langs.flatMap((l) => (perLang[l].base ? [[l, perLang[l].base!.id]] : [])))
-        updateJob({ autoApply: { ...a, tailorBy: 'claude', request: { langs: langs.filter((l) => bases[l]), bases, trackId: track?.id ?? '' }, note: '', updatedAt: Date.now() } })
+        // The run reads these lines; position ids still match the copy made from the same content.
+        const inputs = Object.fromEntries(langs.flatMap((l) => (perLang[l].base ? [[l, tailorInputs(withPositionIds(currentSections(perLang[l].base!)))]] : [])))
+        updateJob({ autoApply: { ...a, tailorBy: 'claude', request: { langs: langs.filter((l) => bases[l]), bases, trackId: track?.id ?? '', inputs }, note: '', updatedAt: Date.now() } })
       }
       return
     }
