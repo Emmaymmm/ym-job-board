@@ -4,6 +4,7 @@
 import type { CareerFact } from './careerFacts'
 import type { Market } from './markets'
 import type { ParsedResume } from './schemas'
+import { withSiteLink } from './siteLink'
 
 export type ResumeLang = 'en' | 'zh'
 export const RESUME_LANGS: readonly ResumeLang[] = ['en', 'zh']
@@ -273,7 +274,8 @@ export function parseResumeLibrary(raw: unknown): ResumeLibrary {
           : [],
       )
     : []
-  return { tracks, resumes }
+  // Every résumé carries the personal website link (added where missing, nothing removed).
+  return { tracks, resumes: resumes.map(withSiteLink) }
 }
 
 // --- Traversal ---------------------------------------------------------
