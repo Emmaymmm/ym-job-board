@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useCareer } from '../career/context'
-import { JdStep } from '../components/studio/JdStep'
 import { MaterialsStep } from '../components/studio/MaterialsStep'
 import { OverviewStep } from '../components/studio/OverviewStep'
-import { ResumeStep } from '../components/studio/ResumeStep'
-import { ReviewStep } from '../components/studio/ReviewStep'
+import { FitSection, RoleBreakdown } from '../components/studio/FitSection'
+import { ProcessBar } from '../components/studio/ProcessBar'
+import { ResumeSection } from '../components/studio/ResumeSection'
+import { useJdAnalysis } from '../components/studio/useJdAnalysis'
 import { OneTapRunner } from '../components/studio/OneTap'
 import type { LangResumes, StudioCtx, StudioStep } from '../components/studio/types'
 import { useAutoTailor, useTailor } from '../components/studio/useTailor'
@@ -12,12 +13,10 @@ import { kindLabel } from '../components/discover/labels'
 import { ProposalActions } from '../components/resume/ResumeEditor'
 import { AiModeBadge } from '../components/ui/AiModeBadge'
 import { useAssistant } from '../assistant/context'
-import { Button, Spinner } from '../components/ui/Button'
+import { Button } from '../components/ui/Button'
 import { Icon } from '../components/ui/Icon'
-import { Segmented } from '../components/ui/Segmented'
 import { errorText, useI18n } from '../i18n/context'
 import type { MessageKey } from '../i18n/en'
-import { opportunityActions } from '../lib/actions'
 import { factLine, relevantFacts } from '../lib/careerFacts'
 import { MARKETS } from '../lib/markets'
 import { inferSource, suggestResumeLanguage, type Opportunity } from '../lib/opportunities'
@@ -40,8 +39,6 @@ interface StudioPageProps {
   /** Settings → Application Assistant (setup instructions when the extension isn't detected). */
   onOpenAssistant: () => void
 }
-
-const STEPS: StudioStep[] = ['overview', 'jd', 'resume', 'materials', 'review']
 
 /**
  * Application Studio: one focused workspace per application. AI prepares;
@@ -68,7 +65,13 @@ function StudioWorkspace({ job, updateJobWith, opportunities, setOpportunities, 
   const [assistNote, setAssistNote] = useState('')
   const { t, lang } = useI18n()
   const { library, facts } = useCareer()
-  const [step, setStep] = useState<StudioStep>(job.autoApply ? 'review' : 'overview')
+  // Materials start folded (rarely needed); they open when there is something in them.
+  const [materialsOpen, setMaterialsOpen] = useState(() => (job.studio?.materials.length ?? 0) > 0)
+  const goto = (step: StudioStep) => {
+    if (step === 'materials') setMaterialsOpen(true)
+    // After render, so a section that just opened can be scrolled to.
+    requestAnimationFrame(() => document.getElementById(`studio-${step}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
   const [viewLang, setViewLang] = useState<ResumeLang>('en')
 
   const opp = job.opportunityId ? opportunities.find((o) => o.id === job.opportunityId) : undefined
@@ -140,18 +143,39 @@ function StudioWorkspace({ job, updateJobWith, opportunities, setOpportunities, 
     factLines: relevant.map(factLine),
     relevant,
     profileNotes: [profile.basics, profile.preferences].filter((x) => x.trim()).join('\n\n'),
-    goto: setStep,
+    goto,
     onOpenLibrary,
   }
   const { tailorLang, errorOf } = useTailor(base0)
+  const jdRun = useJdAnalysis(base0)
   const autoTailor = useAutoTailor(base0, tailorLang, errorOf)
   const ctx: StudioCtx = { ...base0, tailorLang, autoTailor }
 
-  const action = opportunityActions({ source, sourceUrl: opp?.sourceUrl || job.link, company: job.company, title: job.role, market })
   const stage = STAGE_META[job.status]
+  const langNote = manual ? (
+    <>
+      {t('st.langManual')}
+      {rec !== 'undecided' && rec !== choice && (
+        <span className="text-ink-2">
+          {' '}
+          {t('st.recLang', { lang: t(`d.lang.${rec}` as MessageKey) })} — {recReason}
+        </span>
+      )}
+      {studio.languageSet && (
+        <button type="button" onClick={() => setStudio((s) => ({ ...s, language: '', languageSet: false }))} className="ml-2 font-medium text-[#0071e3]">
+          {t('st.langAuto')}
+        </button>
+      )}
+    </>
+  ) : (
+    <>
+      {rec !== 'undecided' && <span className="text-ink-2">{t('st.recLang', { lang: t(`d.lang.${rec}` as MessageKey) })} — </span>}
+      {rec === 'undecided' && !choice ? t('st.langUndecided') : recReason}
+    </>
+  )
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-24 sm:px-8">
+    <div className="mx-auto w-full max-w-3xl px-4 pt-6 pb-24 sm:px-8">
       <button type="button" onClick={onBack} className="flex items-center gap-1 text-[13px] font-medium text-ink-2 hover:text-ink">
         <Icon name="chevronLeft" className="size-4" />
         {t('st.back')}
@@ -174,16 +198,6 @@ function StudioWorkspace({ job, updateJobWith, opportunities, setOpportunities, 
             </span>
           </p>
         </div>
-        <a
-          href={action.open.href}
-          target="_blank"
-          rel="noreferrer"
-          onClick={() => setStudio((s) => ({ ...s, sourceOpenedAt: Date.now() }))}
-          className="inline-flex h-9 items-center gap-1 rounded-full bg-white px-4 text-[13px] font-medium text-ink shadow-[0_0_0_1px_rgba(0,0,0,0.08)] hover:bg-[#fafafa]"
-        >
-          {t(action.open.label)}
-          <Icon name="arrowUpRight" className="size-3.5" />
-        </a>
         {(opp?.sourceUrl || job.link) && (
           <Button
             icon="clipboard"
@@ -199,66 +213,64 @@ function StudioWorkspace({ job, updateJobWith, opportunities, setOpportunities, 
         )}
       </div>
       {assistNote && <p className="mt-2 text-[12.5px] text-ink-2">{assistNote}</p>}
-
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-white px-4 py-3 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">
-        <span className="text-[13px] font-medium text-ink">{t('st.lang')}</span>
-        <Segmented<StudioLanguage>
-          label={t('st.lang')}
-          size="sm"
-          value={choice || ('' as StudioLanguage)}
-          onChange={(l) => setStudio((s) => ({ ...s, language: l, languageSet: true }))}
-          options={[
-            { value: 'zh', label: t('d.lang.zhOnly') },
-            { value: 'en', label: t('d.lang.enOnly') },
-            { value: 'both', label: t('d.lang.both') },
-          ]}
-        />
-        <span className="w-full min-w-0 text-[12.5px] break-words text-ink-3 sm:w-auto sm:flex-1">
-          {manual ? (
-            <>
-              {t('st.langManual')}
-              {rec !== 'undecided' && rec !== choice && (
-                <span className="text-ink-2">
-                  {' '}
-                  {t('st.recLang', { lang: t(`d.lang.${rec}` as MessageKey) })} — {recReason}
-                </span>
-              )}
-              {studio.languageSet && (
-                <button type="button" onClick={() => setStudio((s) => ({ ...s, language: '', languageSet: false }))} className="ml-2 font-medium text-[#0071e3]">
-                  {t('st.langAuto')}
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              {rec !== 'undecided' && <span className="text-ink-2">{t('st.recLang', { lang: t(`d.lang.${rec}` as MessageKey) })} — </span>}
-              {rec === 'undecided' && !choice ? t('st.langUndecided') : recReason}
-            </>
-          )}
-        </span>
-      </div>
-
-      <AutoTailorBar ctx={ctx} />
-
       {linkedDeleted && <p className="mt-3 text-[12.5px] text-ink-3">{t('st.linkedDeleted')}</p>}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <main className="min-w-0">
-          <div className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
-            <Segmented<StudioStep> label={t('st.steps')} value={step} onChange={setStep} options={STEPS.map((s) => ({ value: s, label: t(`st.tab.${s}` as MessageKey) }))} />
+      <OneTapRunner ctx={ctx} />
+      <div className="mt-5 flex flex-col gap-8">
+        <ProcessBar ctx={ctx} />
+
+        <Section id="overview" title={t('sf.overview')}>
+          <FitSection ctx={ctx} run={jdRun} />
+        </Section>
+
+        <Section id="jd" title={t('sf.about')}>
+          <RoleBreakdown ctx={ctx} />
+        </Section>
+
+        <Section id="resume" title={t('st.tab.resume')}>
+          <ResumeSection ctx={ctx} langNote={langNote} />
+        </Section>
+
+        <Fold id="materials" title={t('sf.materials')} hint={t('sf.materialsHint')} open={materialsOpen} onToggle={setMaterialsOpen}>
+          <MaterialsStep ctx={ctx} />
+        </Fold>
+
+        <Fold id="more" title={t('sf.moreTitle')} hint={t('sf.moreHint')}>
+          <div className="flex flex-col gap-6">
+            <OverviewStep ctx={ctx} />
+            <StudioAside ctx={ctx} />
           </div>
-          <div className="mt-5">
-            <OneTapRunner ctx={ctx} />
-            {step === 'overview' && <OverviewStep ctx={ctx} />}
-            {step === 'jd' && <JdStep ctx={ctx} />}
-            {step === 'resume' && <ResumeStep ctx={ctx} />}
-            {step === 'materials' && <MaterialsStep ctx={ctx} />}
-            {step === 'review' && <ReviewStep ctx={ctx} />}
-          </div>
-        </main>
-        <StudioAside ctx={ctx} />
+        </Fold>
       </div>
     </div>
+  )
+}
+
+function Section({ id, title, children }: { id: StudioStep; title: string; children: React.ReactNode }) {
+  return (
+    <section id={`studio-${id}`} className="scroll-mt-4">
+      <h3 className="mb-2.5 px-1 text-[19px] font-semibold tracking-[-0.01em] text-ink">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/** A quieter section that starts folded: things that are only needed sometimes. */
+function Fold({ id, title, hint, open, onToggle, children }: { id: string; title: string; hint: string; open?: boolean; onToggle?: (open: boolean) => void; children: React.ReactNode }) {
+  const [own, setOwn] = useState(false)
+  const isOpen = open ?? own
+  const toggle = () => (onToggle ? onToggle(!isOpen) : setOwn(!isOpen))
+  return (
+    <section id={`studio-${id}`} className="scroll-mt-4">
+      <button type="button" onClick={toggle} aria-expanded={isOpen} className="flex w-full items-center gap-3 rounded-2xl bg-black/[0.03] px-4 py-3 text-left hover:bg-black/[0.05]">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14.5px] font-semibold text-ink">{title}</span>
+          <span className="block text-[12px] leading-relaxed text-ink-3">{hint}</span>
+        </span>
+        <Icon name="chevronRight" className={`size-4 shrink-0 text-ink-3 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+      </button>
+      {isOpen && <div className="mt-4">{children}</div>}
+    </section>
   )
 }
 
@@ -266,7 +278,7 @@ function StudioWorkspace({ job, updateJobWith, opportunities, setOpportunities, 
 function StudioAside({ ctx }: { ctx: StudioCtx }) {
   const { t, lang } = useI18n()
   const { agent, facts, propose, proposals, confirmProposal, dismissProposal } = useCareer()
-  const { job, jd, setJd, updateJob, track } = ctx
+  const { job, updateJob, track } = ctx
   const [statement, setStatement] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -292,17 +304,6 @@ function StudioAside({ ctx }: { ctx: StudioCtx }) {
   const box = 'rounded-2xl bg-white p-4 shadow-[0_0_0_1px_rgba(0,0,0,0.04)]'
   return (
     <aside className="flex min-w-0 flex-col gap-4">
-      <div className={box}>
-        <p className="text-[12px] font-medium tracking-wide text-ink-3 uppercase">{t('st.jdPanel')}</p>
-        <textarea
-          rows={10}
-          value={jd}
-          onChange={(e) => setJd(e.target.value)}
-          placeholder={t('st.jdPh')}
-          className="mt-2 block w-full resize-y rounded-xl bg-[#f5f5f7] px-3 py-2 text-[12.5px] leading-relaxed text-ink placeholder:text-ink-3/70 focus:bg-white focus:outline-none"
-        />
-      </div>
-
       <div className={box}>
         <p className="text-[12px] font-medium tracking-wide text-ink-3 uppercase">{t('st.tellAi')}</p>
         <textarea
@@ -338,42 +339,5 @@ function StudioAside({ ctx }: { ctx: StudioCtx }) {
         <p className="mt-1.5 text-[11.5px] text-ink-3">{t('st.notesHint')}</p>
       </div>
     </aside>
-  )
-}
-
-/** The approval ("this job is OK") that tailors the résumé(s) to the JD, and its progress. */
-function AutoTailorBar({ ctx }: { ctx: StudioCtx }) {
-  const { t } = useI18n()
-  const { studio, setStudio, langs, perLang, autoTailor: a, jd, goto } = ctx
-  const name = (l: ResumeLang) => t(`d.lang.${l}` as MessageKey)
-  const box = 'mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-white px-4 py-3 text-[13px] shadow-[0_0_0_1px_rgba(0,0,0,0.04)]'
-  if (!langs.length) return null
-  const untailored = langs.filter((l) => !perLang[l].tailored)
-
-  if (a.running) return <p className={box}><Spinner className="text-ink-3" /><span className="text-ink">{t('at.running', { lang: name(a.running) })}</span></p>
-  if (a.error) return <p className={`${box} text-[#a2524b]`}>{t('at.error', { error: a.error })}</p>
-  if (studio.autoTailor) {
-    if (!jd.trim()) return <p className={`${box} text-ink-2`}>{t('at.needJd')}</p>
-    const missing = untailored.filter((l) => !perLang[l].base)
-    if (missing.length) return <p className={`${box} text-[#a2524b]`}>{t('at.missing', { lang: missing.map(name).join(' / ') })}</p>
-  }
-  if (a.done.length || (studio.autoTailoredAt && !untailored.length))
-    return (
-      <div className={box}>
-        <Icon name="check" className="size-4 text-ink-2" />
-        <span className="min-w-0 flex-1 text-ink">{t('at.done', { langs: (a.done.length ? a.done : langs).map(name).join(' / ') })}</span>
-        <button type="button" onClick={() => goto('resume')} className="font-medium text-[#0071e3]">
-          {t('at.check')}
-        </button>
-      </div>
-    )
-  if (!untailored.length || studio.autoTailor) return null
-  return (
-    <div className={box}>
-      <span className="min-w-0 flex-1 text-ink-3">{t('at.approveHint')}</span>
-      <Button variant="primary" icon="sparkles" onClick={() => setStudio((s) => ({ ...s, autoTailor: true }))}>
-        {t('at.approve')}
-      </Button>
-    </div>
   )
 }

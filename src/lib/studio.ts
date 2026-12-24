@@ -92,6 +92,8 @@ export interface StudioState {
   /** When the user last opened the original posting — informational only, never marks Applied. */
   sourceOpenedAt: number
   appliedAt: number
+  /** When the user said the résumé(s) for this application are OK (0 = not yet). */
+  resumeConfirmedAt: number
 }
 
 export const emptyStudio = (): StudioState => ({
@@ -110,6 +112,7 @@ export const emptyStudio = (): StudioState => ({
   checklist: {},
   sourceOpenedAt: 0,
   appliedAt: 0,
+  resumeConfirmedAt: 0,
 })
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -159,6 +162,7 @@ export function parseStudio(raw: unknown, parseAnalysis: (r: unknown) => JdAnaly
     checklist: Object.fromEntries(CHECKLIST.filter((k) => checklist[k] === true).map((k) => [k, true])),
     sourceOpenedAt: Number(r.sourceOpenedAt) || 0,
     appliedAt: Number(r.appliedAt) || 0,
+    resumeConfirmedAt: Number(r.resumeConfirmedAt) || 0,
   }
 }
 
