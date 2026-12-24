@@ -1,5 +1,6 @@
 // Tailoring: always works on a tailored copy, never the base résumé, and never
-// rewrites confirmed or locked units.
+// rewrites confirmed or locked units. In a new copy, lines confirmed on the base start as drafts
+// (so each copy can be rewritten for its JD); locked lines stay locked.
 import type { Market } from './markets'
 import { allUnits, cloneSections, ENTRY_SECTIONS, findUnit, isProtected, mapUnit, reorderEntries, tailoredName, type ResumeSections, type ResumeVersion } from './resumes'
 import type { TailorRequest, TailorResult } from './schemas'
@@ -55,6 +56,9 @@ export const pendingTailor = (s: ResumeSections) => allUnits(s).filter((u) => u.
 
 export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; role: string; country: string; applicationId: string; opportunityId: string; market: Market; version: number }): ResumeVersion {
   const now = Date.now()
+  // Start from what the user sees in the A4 editor when that is newer than the library text.
+  const sections = cloneSections(currentSections(base))
+  for (const u of allUnits(sections)) if (u.state === 'confirmed') u.state = 'draft'
   return {
     ...base,
     id: crypto.randomUUID(),
@@ -68,8 +72,7 @@ export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; r
     company: opts.company,
     role: opts.role,
     country: opts.country,
-    // Start from what the user sees in the A4 editor when that is newer than the library text.
-    sections: cloneSections(currentSections(base)),
+    sections,
     // The copy gets its own A4 layout, built from its tailored text (the base's layout style is reused on opening).
     forge: undefined,
     forgeUpdatedAt: undefined,
