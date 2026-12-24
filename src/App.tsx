@@ -228,8 +228,8 @@ export default function App() {
       <main className="flex flex-1 flex-col">
         {page === 'board' && (
           <>
-            <Summary jobs={marketJobs} filter={countryFilter} />
             <ApplyQueue jobs={jobs} onOpen={openStudio} />
+            <Summary jobs={marketJobs} filter={countryFilter} />
             <ResumesSummary
               onViewAll={() => {
                 setCareerTab('resumes')

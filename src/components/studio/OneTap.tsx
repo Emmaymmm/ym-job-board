@@ -1,85 +1,39 @@
-import { useEffect, useRef } from 'react'
-import { useCareer } from '../../career/context'
-import { errorText, useI18n } from '../../i18n/context'
+import { useEffect } from 'react'
+import { useI18n } from '../../i18n/context'
 import type { MessageKey } from '../../i18n/en'
-import { countryOf } from '../../lib/countries'
-import { CodedError } from '../../lib/errors'
 import { todayISO } from '../../lib/format'
-import type { ResumeLang, ResumeVersion } from '../../lib/resumes'
-import { applyQuick, makeTailoredCopy, tailorInputs } from '../../lib/tailor'
 import { newAutoApply, type AutoApply } from '../../lib/autoApply'
 import { Button, Spinner } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import type { StudioCtx } from './types'
 
 /**
- * Runs the tailoring a one-tap request asked for: one Quick Tailor copy per chosen language,
- * each from its own base résumé, then hands the application to the user to review.
- * Renders nothing. Never submits anything.
+ * Follows a one-tap request through the Studio's automatic tailoring (studio.autoTailor),
+ * then hands the application to the user to check and confirm. Renders nothing; never submits.
  */
 export function OneTapRunner({ ctx }: { ctx: StudioCtx }) {
-  const { t, lang } = useI18n()
-  const { library, setLibrary, agent } = useCareer()
-  const { job, opp, studio, setStudio, updateJob, jd, langs, perLang, track, factLines, profileNotes, goto } = ctx
-  const state = job.autoApply?.state
-  const running = useRef(false)
+  const { t } = useI18n()
+  const { job, studio, setStudio, updateJob, jd, langs, perLang, autoTailor, goto } = ctx
+  const a = job.autoApply
+  const waiting = a?.state === 'tailoring'
+  const untailored = langs.filter((l) => !perLang[l].tailored)
+  const missing = untailored.filter((l) => !perLang[l].base)
+  // Why tailoring can't go on by itself; the user sorts it out on Review.
+  const stuck = !jd.trim() ? t('err.missing_jd') : !langs.length ? t('ot.noLang') : autoTailor.error || (missing.length && !untailored.some((l) => perLang[l].base) ? missing.map((l) => t('ot.noBase', { lang: t(`d.lang.${l}` as MessageKey) })).join(' ') : '')
+  const finished = !studio.autoTailor && (studio.autoTailoredAt > 0 || !untailored.length)
+  const key = `${waiting}:${studio.autoTailor}:${finished}:${autoTailor.running ?? ''}:${stuck}`
 
   useEffect(() => {
-    const request = job.autoApply
-    if (request?.state !== 'tailoring' || running.current) return
-    running.current = true
-    void (async () => {
-      const notes: string[] = []
-      try {
-        if (!jd.trim()) throw new CodedError('missing_jd')
-        if (!langs.length) throw new Error(t('ot.noLang'))
-        // Without a track (no JD analysis yet), use the first track that has a base for the first language.
-        const trackId = track?.id ?? library.tracks.find((tr) => library.resumes.some((r) => r.kind === 'base' && !r.archived && r.trackId === tr.id && r.language === langs[0]))?.id
-        const baseFor = (l: ResumeLang): ResumeVersion | undefined => {
-          if (track) return perLang[l].base
-          const bases = library.resumes.filter((r) => r.kind === 'base' && !r.archived && r.trackId === trackId && r.language === l).sort((a, b) => b.version - a.version)
-          return bases.find((r) => r.id === studio.baseIds[l]) ?? bases[0]
-        }
-        const made: ResumeVersion[] = []
-        for (const l of langs) {
-          if (track && perLang[l].tailored) continue
-          const base = baseFor(l)
-          if (!base) {
-            notes.push(t('ot.noBase', { lang: t(`d.lang.${l}` as MessageKey) }))
-            continue
-          }
-          const version = library.resumes.filter((r) => r.kind === 'tailored' && r.applicationId === job.id && r.language === l).length + 1
-          const copy = makeTailoredCopy(base, { company: job.company, role: job.role, country: countryOf(job), applicationId: job.id, opportunityId: opp?.id ?? job.opportunityId ?? '', market: job.market, version })
-          const r = await agent.tailor({
-            language: lang,
-            profileNotes,
-            facts: factLines,
-            resumeLanguage: l,
-            trackName: library.tracks.find((tr) => tr.id === trackId)?.name ?? '',
-            job: { title: job.role, company: job.company, jd },
-            ...tailorInputs(copy.sections),
-          })
-          made.push({ ...copy, sections: applyQuick(copy.sections, r) })
-        }
-        if (made.length) {
-          setLibrary((lib) => ({ ...lib, resumes: [...lib.resumes, ...made] }))
-          setStudio((s) => ({
-            ...s,
-            ...(trackId && !s.trackId ? { trackId } : {}),
-            tailoredIds: { ...s.tailoredIds, ...Object.fromEntries(made.map((m) => [m.language, m.id])) },
-            checklist: { ...s.checklist, resume_tailored: true },
-          }))
-        }
-      } catch (e) {
-        notes.push(errorText(e, t))
-      }
-      updateJob({ autoApply: { ...request, state: 'review', note: notes.join(' '), updatedAt: Date.now() } })
+    if (!waiting || !a) return
+    // A request on an application that wasn't approved yet: approve tailoring now.
+    if (!studio.autoTailor && !finished) return setStudio((s) => ({ ...s, autoTailor: true }))
+    if (autoTailor.running) return
+    if (finished || stuck) {
+      updateJob({ autoApply: { ...a, state: 'review', note: finished ? '' : stuck, updatedAt: Date.now() } })
       goto('review')
-      running.current = false
-    })()
-    // Runs when a request arrives; everything it reads is current at that moment.
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state])
+  }, [key])
 
   return null
 }
@@ -108,7 +62,10 @@ export function OneTapPanel({ ctx, blocked }: { ctx: StudioCtx; blocked: boolean
               variant="primary"
               icon="sparkles"
               disabled={!job.link.trim()}
-              onClick={() => updateJob({ autoApply: newAutoApply(job.link, job.source) })}
+              onClick={() => {
+                updateJob({ autoApply: newAutoApply(job.link, job.source) })
+                ctx.setStudio((s) => ({ ...s, autoTailor: true }))
+              }}
             >
               {t('ot.start')}
             </Button>

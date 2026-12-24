@@ -330,7 +330,7 @@ export const en = {
   'action.openSource': 'Open Source',
   'action.prepareApplication': 'Prepare Application',
   'action.prepareOutreach': 'Prepare Outreach',
-  'd.intro': 'Tell your Job Agent what you’re looking for, review what it finds, and send the right roles to your tracker. Nothing is ever applied for automatically.',
+  'd.intro': 'Tell your Job Agent what you’re looking for, review what it finds, and send the right roles to your tracker. Only applications you confirm are ever submitted.',
   'd.market': 'Discover market',
   'd.all': 'All',
   'd.ai.claude': 'Claude connected',

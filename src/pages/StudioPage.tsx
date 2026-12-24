@@ -68,7 +68,7 @@ function StudioWorkspace({ job, updateJobWith, opportunities, setOpportunities, 
   const [assistNote, setAssistNote] = useState('')
   const { t, lang } = useI18n()
   const { library, facts } = useCareer()
-  const [step, setStep] = useState<StudioStep>(() => (jobs.find((j) => j.id === jobId)?.autoApply ? 'review' : 'overview'))
+  const [step, setStep] = useState<StudioStep>(job.autoApply ? 'review' : 'overview')
   const [viewLang, setViewLang] = useState<ResumeLang>('en')
 
   const opp = job.opportunityId ? opportunities.find((o) => o.id === job.opportunityId) : undefined

@@ -332,7 +332,7 @@ export const zh: Record<MessageKey, string> = {
   'action.openSource': '打开原链接',
   'action.prepareApplication': '准备投递',
   'action.prepareOutreach': '准备联系',
-  'd.intro': '告诉求职助手你想找什么，审阅它找到的机会，再把合适的岗位加入追踪。不会自动投递任何岗位。',
+  'd.intro': '告诉求职助手你想找什么，审阅它找到的机会，再把合适的岗位加入追踪。只有你确认过的岗位才会投递。',
   'd.market': '发现页市场',
   'd.all': '全部',
   'd.ai.claude': '已连接 Claude',
