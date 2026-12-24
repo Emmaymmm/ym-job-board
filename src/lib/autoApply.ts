@@ -102,6 +102,7 @@ export interface ClaudeResult {
     rewrites: { unitId: string; text: string; reason: string; requirement: string }[]
     deemphasize: { unitId: string; reason: string }[]
     missingFacts: { factId: string; reason: string }[]
+    sectionMoves?: { entryId: string; to: 'experience' | 'projects'; subheading: string }[]
   }
   createdAt: number
 }
@@ -127,6 +128,9 @@ export function parseClaudeResults(raw: unknown): ClaudeResult[] {
           rewrites: arr(x.rewrites).filter((w: { unitId?: unknown; text?: unknown }) => typeof w?.unitId === 'string' && typeof w?.text === 'string').map((w: Record<string, unknown>) => ({ unitId: str(w.unitId), text: str(w.text), reason: str(w.reason), requirement: str(w.requirement) })),
           deemphasize: [],
           missingFacts: [],
+          sectionMoves: arr(x.sectionMoves)
+            .filter((m: Record<string, unknown>) => typeof m?.entryId === 'string' && (m.to === 'experience' || m.to === 'projects'))
+            .map((m: Record<string, unknown>) => ({ entryId: str(m.entryId), to: m.to as 'experience' | 'projects', subheading: str(m.subheading) })),
         },
         createdAt: Number(r.createdAt) || 0,
       } satisfies ClaudeResult,

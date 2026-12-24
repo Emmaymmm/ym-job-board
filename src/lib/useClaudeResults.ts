@@ -69,5 +69,5 @@ export function useClaudeResults(jobs: Job[], updateJobWith: (id: string, fn: (j
 function toCopyIds(copy: ResumeVersion, r: TailorResult): TailorResult {
   const ids = positionIds(copy.sections)
   const id = (x: string) => ids.get(x) ?? x
-  return { ...r, experienceOrder: r.experienceOrder.map(id), projectOrder: r.projectOrder.map(id), rewrites: r.rewrites.map((w) => ({ ...w, unitId: id(w.unitId) })) }
+  return { ...r, experienceOrder: r.experienceOrder.map(id), projectOrder: r.projectOrder.map(id), rewrites: r.rewrites.map((w) => ({ ...w, unitId: id(w.unitId) })), sectionMoves: r.sectionMoves?.map((m) => ({ ...m, entryId: id(m.entryId) })) }
 }

@@ -114,7 +114,16 @@ if (cmd === 'list') {
       requestedAt: a.requestedAt,
       language: a.language,
       baseResumeId: base.id,
-      result: { strategy: r.strategy ?? '', experienceOrder: r.experienceOrder ?? [], projectOrder: r.projectOrder ?? [], rewrites, deemphasize: [], missingFacts: [] },
+      result: {
+        strategy: r.strategy ?? '',
+        experienceOrder: r.experienceOrder ?? [],
+        projectOrder: r.projectOrder ?? [],
+        rewrites,
+        deemphasize: [],
+        missingFacts: [],
+        // Whole entries between Projects and Experience, by position id (proj-0 → experience).
+        sectionMoves: (r.sectionMoves ?? []).filter((m) => /^(proj|exp)-\d+$/.test(m.entryId) && ['experience', 'projects'].includes(m.to)).map((m) => ({ entryId: m.entryId, to: m.to, subheading: String(m.subheading ?? '') })),
+      },
       createdAt: Date.now(),
     })
   }

@@ -39,7 +39,8 @@ const validRewrites = (s: ResumeSections, r: TailorResult) =>
 
 /** Quick Tailor: reorder, and write suggested wording into editable units as drafts. */
 export function applyQuick(s: ResumeSections, r: TailorResult): ResumeSections {
-  let out: ResumeSections = { ...s, experience: reorderEntries(s.experience, r.experienceOrder), projects: reorderEntries(s.projects, r.projectOrder) }
+  const moved = moveEntries(s, r.sectionMoves ?? [])
+  let out: ResumeSections = { ...moved, experience: reorderEntries(moved.experience, r.experienceOrder), projects: reorderEntries(moved.projects, r.projectOrder) }
   for (const w of validRewrites(s, r)) out = mapUnit(out, w.unitId, (u) => ({ ...u, text: w.text.trim(), state: 'draft', suggestion: null, updatedAt: Date.now() }))
   return out
 }
@@ -81,4 +82,16 @@ export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; r
     createdAt: now,
     updatedAt: now,
   }
+}
+
+/** Moves whole entries between Projects and Experience (e.g. contract work for a Singapore job); units keep their ids. */
+export function moveEntries(s: ResumeSections, moves: NonNullable<TailorResult['sectionMoves']>): ResumeSections {
+  let out = s
+  for (const m of moves) {
+    const from = m.to === 'experience' ? 'projects' : 'experience'
+    const e = out[from].find((x) => x.id === m.entryId)
+    if (!e) continue
+    out = { ...out, [from]: out[from].filter((x) => x.id !== e.id), [m.to]: [...out[m.to], { ...e, subheading: m.subheading.trim() || e.subheading }] }
+  }
+  return out
 }

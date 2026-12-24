@@ -10,7 +10,8 @@ Cloud Sync uploads it to the data repository. A scheduled Claude session then:
 3. For each task and language, writes a TailorSchema answer (src/lib/schemas.ts) following
    TAILOR_SYSTEM and tailorPrompt (src/lib/studioPrompts.ts): same facts only, Singapore résumé
    conventions for English, plain wording, never rewrite protected lines, ids exactly as given.
-4. `node scripts/tailor-queue.mjs add <data-repo> answers.json`, then commits and pushes
+4. Optional `sectionMoves` [{entryId, to, subheading}] move a whole entry between Projects and Experience (e.g. paid contract work for a job outside mainland China), by position id.
+5. `node scripts/tailor-queue.mjs add <data-repo> answers.json`, then commits and pushes
    `data/claude-results.json` only. No other file in the data repository is written, so the
    app's own uploads never conflict with the run.
 5. The app picks the answers up on its next sync, makes one tailored copy per language from the
