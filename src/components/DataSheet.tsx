@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { errorText, useI18n } from '../i18n/context'
 import type { MessageKey } from '../i18n/en'
 import { CodedError } from '../lib/errors'
@@ -43,6 +43,8 @@ interface DataSheetProps {
   onImport: (rows: JobInput[]) => void
   onClose: () => void
   onOpenAssistant?: () => void
+  /** Open scrolled to this part, e.g. 'cloud' from the empty-device prompt. */
+  focus?: 'cloud'
 }
 
 const BACKUP_APP = 'ym-job-board'
@@ -72,7 +74,10 @@ function download(name: string, text: string, type: string) {
   URL.revokeObjectURL(url)
 }
 
-export function DataSheet({ jobs, onImport, onClose, onOpenAssistant }: DataSheetProps) {
+export function DataSheet({ jobs, onImport, onClose, onOpenAssistant, focus }: DataSheetProps) {
+  useEffect(() => {
+    if (focus === 'cloud') setTimeout(() => document.getElementById('cloud-sync')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 250)
+  }, [focus])
   const assistant = useAssistant()
   const { t, lang, setLang } = useI18n()
   const { market } = useMarket()
@@ -270,7 +275,9 @@ export function DataSheet({ jobs, onImport, onClose, onOpenAssistant }: DataShee
             />
           </div>
         </Group>
-        <CloudSection />
+        <div id="cloud-sync" className="scroll-mt-4">
+          <CloudSection />
+        </div>
         <Group title={t('ai.title')} footer={t('d.ai.demoHint')}>
           <div className="px-4 py-3">
             <AiModeBadge className="text-[13.5px] text-ink" />
