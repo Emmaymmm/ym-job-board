@@ -14,6 +14,7 @@ import { ApplyQueue } from './components/ApplyQueue'
 import { EmptyDevice } from './components/EmptyDevice'
 import { useApplyBridge } from './lib/applyBridge'
 import { useClaudeResults } from './lib/useClaudeResults'
+import { useClaudeJobInfo } from './lib/useClaudeJobInfo'
 import { CountryFilter } from './components/CountryFilter'
 import { countryOf, matchesCountry, parseCountryFilter } from './lib/countries'
 import { useJobs } from './hooks/useJobs'
@@ -134,6 +135,7 @@ export default function App() {
   // Interview goals count only real records: finished practice sessions, written reviews, confirmed story answers.
   useApplyBridge({ jobs, library, updateJobWith })
   useClaudeResults(jobs, updateJobWith)
+  useClaudeJobInfo(jobs, updateJobWith)
   const assistant = useApplicationAssistant({ jobs, opportunities, addJob, updateJobWith })
   const { practice, reviews, stories } = interviewsApi
   const interviewProgress = useMemo(
