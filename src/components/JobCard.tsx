@@ -92,6 +92,13 @@ export const JobCardView = forwardRef<HTMLDivElement, JobCardViewProps>(function
       </div>
 
       {job.analysis && <ScorePill score={job.analysis.score} className="mt-3" />}
+      {/* A linked opportunity carries its own JD; only flag jobs that have none at all. */}
+      {!job.jd.trim() && !job.opportunityId && (
+        <p className="mt-2.5 inline-flex items-center gap-1 rounded-full bg-[#fcf6ea] px-2 py-0.5 text-[11px] font-medium text-[#94701f]">
+          <Icon name="warning" className="size-3" />
+          {t('jd.missing')}
+        </p>
+      )}
       {nextLine && <p className="mt-2.5 truncate text-[11.5px] font-medium text-ink-2">{nextLine}</p>}
       {workspace !== undefined && (
         <button

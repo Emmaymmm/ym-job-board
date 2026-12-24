@@ -58,8 +58,8 @@ function strategyText(st: StrategyContext): string {
   ].join('\n')
 }
 
-/** `fullJd` is for external agents (Copy prompt), so the imported role can be tailored without pasting its JD again. */
-export function searchPrompt(req: SearchRequest, fullJd = false): string {
+/** Every role comes with its full JD (the user never pastes one by hand); `fullJd` = false only leaves it out. */
+export function searchPrompt(req: SearchRequest, fullJd = true): string {
   return [
     block('candidate_profile', req.profile),
     block('instruction', req.instruction),
