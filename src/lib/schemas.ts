@@ -208,6 +208,10 @@ export const TailorSchema = z.object({
   ),
   deemphasize: z.array(z.object({ unitId: z.string(), reason: z.string() })).describe('Low-relevance units the user may want to cut.'),
   missingFacts: z.array(z.object({ factId: z.string(), reason: z.string() })).describe('Relevant Career Brain facts not yet in the résumé.'),
+  sectionMoves: z
+    .array(z.object({ entryId: z.string(), to: z.enum(['experience', 'projects']), subheading: z.string().describe('The role line in the new section, true to the facts (e.g. "Product Planning & Brand Operations (Contractor)"); empty keeps it.') }))
+    .optional()
+    .describe('Rarely used. Move a Projects entry to Experience only when the facts say it was paid work (e.g. a contract) and the job is outside mainland China; never present self-initiated work as employment.'),
 })
 export type TailorResult = z.infer<typeof TailorSchema>
 

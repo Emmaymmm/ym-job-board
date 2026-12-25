@@ -39,7 +39,8 @@ const validRewrites = (s: ResumeSections, r: TailorResult) =>
 
 /** Quick Tailor: reorder, and write suggested wording into editable units as drafts. */
 export function applyQuick(s: ResumeSections, r: TailorResult): ResumeSections {
-  let out: ResumeSections = { ...s, experience: reorderEntries(s.experience, r.experienceOrder), projects: reorderEntries(s.projects, r.projectOrder) }
+  const moved = moveEntries(s, r.sectionMoves ?? [])
+  let out: ResumeSections = { ...moved, experience: reorderEntries(moved.experience, r.experienceOrder), projects: reorderEntries(moved.projects, r.projectOrder) }
   for (const w of validRewrites(s, r)) out = mapUnit(out, w.unitId, (u) => ({ ...u, text: w.text.trim(), state: 'draft', suggestion: null, updatedAt: Date.now() }))
   return out
 }
@@ -59,6 +60,7 @@ export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; r
   // Start from what the user sees in the A4 editor when that is newer than the library text.
   const sections = cloneSections(currentSections(base))
   for (const u of allUnits(sections)) if (u.state === 'confirmed') u.state = 'draft'
+  if (opts.country === 'Singapore') sections.contact = withoutChinaPhone(nationalityOnly(sections.contact))
   return {
     ...base,
     id: crypto.randomUUID(),
@@ -81,4 +83,63 @@ export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; r
     createdAt: now,
     updatedAt: now,
   }
+}
+
+const PLACE = /shanghai|上海|malaysia|马来西亚|amsterdam|阿姆斯特丹/i
+
+/**
+ * Singapore applications: the header's location becomes the nationality only
+ * ("Malaysia; Shanghai,China; Amsterdam" → "Malaysian"; 上海 → 马来西亚籍). Other contact parts stay.
+ */
+export function nationalityOnly(contact: string): string {
+  let done = false
+  return contact
+    .split('\n')
+    .map((line) =>
+      line
+        .split(/\s+\|\s+/)
+        .map((part) => {
+          if (!PLACE.test(part) || /@|https?:|\.io\b|\.com\b/i.test(part)) return part
+          if (done) return ''
+          done = true
+          return /[\u4e00-\u9fff]/.test(part) ? '马来西亚籍' : 'Malaysian'
+        })
+        .filter((part) => part.trim())
+        .join(' | '),
+    )
+    .filter((line) => line.trim())
+    .join('\n')
+}
+
+/** A mainland China number: +86 / (CN), or an 11-digit mobile starting with 1. */
+const CN_PHONE = /\+\s*86|\(\s*CN\s*\)|^\s*1\d{2}[\s-]?\d{4}[\s-]?\d{4}\s*$/i
+
+/**
+ * Singapore applications: no China phone number in the header
+ * ("+60124730990(MY) ; +86 187 2108 6722(CN)" → "+60124730990(MY)"). Other numbers stay.
+ */
+export function withoutChinaPhone(contact: string): string {
+  return contact
+    .split('\n')
+    .map((line) =>
+      line
+        .split(/\s+\|\s+/)
+        .map((part) => (/\d{3}/.test(part) && !/@|https?:|\.io\b|\.com\b/i.test(part) ? part.split(/\s*[;；,，/]\s*/).filter((x) => !CN_PHONE.test(x)).join(' ; ') : part))
+        .filter((part) => part.trim())
+        .join(' | '),
+    )
+    .filter((line) => line.trim())
+    .join('\n')
+}
+
+/** Moves whole entries between Projects and Experience (e.g. contract work for a Singapore job); units keep their ids. */
+export function moveEntries(s: ResumeSections, moves: NonNullable<TailorResult['sectionMoves']>): ResumeSections {
+  let out = s
+  for (const m of moves) {
+    const from = m.to === 'experience' ? 'projects' : 'experience'
+    const e = out[from].find((x) => x.id === m.entryId)
+    if (!e) continue
+    out = { ...out, [from]: out[from].filter((x) => x.id !== e.id), [m.to]: [...out[m.to], { ...e, subheading: m.subheading.trim() || e.subheading }] }
+  }
+  return out
 }
