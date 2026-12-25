@@ -60,7 +60,7 @@ export function makeTailoredCopy(base: ResumeVersion, opts: { company: string; r
   // Start from what the user sees in the A4 editor when that is newer than the library text.
   const sections = cloneSections(currentSections(base))
   for (const u of allUnits(sections)) if (u.state === 'confirmed') u.state = 'draft'
-  if (opts.country === 'Singapore') sections.contact = nationalityOnly(sections.contact)
+  if (opts.country === 'Singapore') sections.contact = withoutChinaPhone(nationalityOnly(sections.contact))
   return {
     ...base,
     id: crypto.randomUUID(),
@@ -104,6 +104,27 @@ export function nationalityOnly(contact: string): string {
           done = true
           return /[\u4e00-\u9fff]/.test(part) ? '马来西亚籍' : 'Malaysian'
         })
+        .filter((part) => part.trim())
+        .join(' | '),
+    )
+    .filter((line) => line.trim())
+    .join('\n')
+}
+
+/** A mainland China number: +86 / (CN), or an 11-digit mobile starting with 1. */
+const CN_PHONE = /\+\s*86|\(\s*CN\s*\)|^\s*1\d{2}[\s-]?\d{4}[\s-]?\d{4}\s*$/i
+
+/**
+ * Singapore applications: no China phone number in the header
+ * ("+60124730990(MY) ; +86 187 2108 6722(CN)" → "+60124730990(MY)"). Other numbers stay.
+ */
+export function withoutChinaPhone(contact: string): string {
+  return contact
+    .split('\n')
+    .map((line) =>
+      line
+        .split(/\s+\|\s+/)
+        .map((part) => (/\d{3}/.test(part) && !/@|https?:|\.io\b|\.com\b/i.test(part) ? part.split(/\s*[;；,，/]\s*/).filter((x) => !CN_PHONE.test(x)).join(' ; ') : part))
         .filter((part) => part.trim())
         .join(' | '),
     )
