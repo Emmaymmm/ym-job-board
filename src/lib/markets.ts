@@ -1,6 +1,6 @@
 // Job regions: built-in search sources, keyword language, and saved settings.
-// There are two: mainland China ('cn') and International ('my' — every other country; the id is
-// kept from when this was Malaysia-only so saved data stays valid). Each job also has its own country.
+// There are two: mainland China ('cn') and Southeast Asia ('my' — Singapore, Malaysia and every other
+// country outside mainland China; the id is kept from when this was Malaysia-only so saved data stays valid). Each job also has its own country.
 import type { Lang } from '../i18n/context'
 import { normalizeUrl } from './format'
 
@@ -47,9 +47,9 @@ export const MARKETS: Record<Market, MarketDef> = {
     ],
   },
   my: {
-    label: { en: 'International', zh: '海外' },
+    label: { en: 'Southeast Asia', zh: '东南亚' },
     context:
-      'Outside mainland China — e.g. Malaysia (Kuala Lumpur, Penang), Singapore, Hong Kong, and other countries the candidate asks for. Postings are mostly in English; salaries are usually monthly in the local currency (e.g. MYR/RM, SGD).',
+      'Southeast Asia and anywhere else outside mainland China — mainly Singapore, then Malaysia (Kuala Lumpur, Penang) and other countries the candidate asks for. Postings are mostly in English; salaries are usually monthly in the local currency (e.g. MYR/RM, SGD).',
     defaultKeywords: 'en',
     keywordModes: ['en', 'both'],
     sources: [

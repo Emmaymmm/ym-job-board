@@ -1,6 +1,6 @@
 // Countries a job can be based in. A job stores the English name (e.g. "Singapore");
 // any other text the user types is kept as-is. Only mainland China uses the China
-// region (Chinese sources, answers and résumé defaults); everywhere else is "International".
+// region (Chinese sources, answers and résumé defaults); everywhere else is "Southeast Asia".
 import type { Lang } from '../i18n/context'
 import type { Market } from './markets'
 
@@ -63,6 +63,23 @@ export function inferCountry(text: string): string {
   return MATCHERS.find((m) => m.re.test(s))?.name ?? ''
 }
 
+/**
+ * The Southeast Asia country an opportunity's location names first ("越南优先／新加坡" → Vietnam), or ''.
+ * Mainland China is skipped: an opportunity in this region isn't a China job even if its notes mention Shanghai.
+ */
+export function seaCountryOf(location: string): string {
+  let best = { name: '', at: Infinity }
+  for (const m of MATCHERS) {
+    if (m.name === CHINA) continue
+    const at = location.search(m.re)
+    if (at >= 0 && at < best.at) best = { name: m.name, at }
+  }
+  return best.name
+}
+
+/** Countries always offered first in Southeast Asia, even with no jobs yet. */
+export const SEA_MAIN = ['Singapore', 'Malaysia'] as const
+
 /** Canonical spelling for a typed country ("singapore", "新加坡" → "Singapore"); unknown text is kept. */
 export function normalizeCountry(text: string): string {
   const s = text.trim()
@@ -76,7 +93,7 @@ export const countryLabel = (country: string, lang: Lang): string => {
   return def ? (lang === 'zh' ? def.zh : def.name) : country
 }
 
-/** Mainland China uses the China region; every other country uses International. */
+/** Mainland China uses the China region; every other country uses Southeast Asia. */
 export const regionOf = (country: string, fallback: Market): Market => (!country ? fallback : country === CHINA ? 'cn' : 'my')
 
 /** A job's country: what was set, else what its location says, else (older jobs) its region's old country. */
@@ -87,7 +104,7 @@ export function countryOf(job: { country?: string; location: string; market: Mar
 
 // Board filter -------------------------------------------------------------
 
-/** 'all', 'cn' (mainland China), 'intl' (every other country), or one country's name prefixed "c:". */
+/** 'all', 'cn' (mainland China), 'intl' (Southeast Asia: every other country), or one country's name prefixed "c:". */
 export type CountryFilterValue = 'all' | 'cn' | 'intl' | `c:${string}`
 
 export const parseCountryFilter = (raw: unknown): CountryFilterValue =>
@@ -104,6 +121,6 @@ export function matchesCountry(job: { country?: string; location: string; market
 export function countryFilterLabel(filter: CountryFilterValue, lang: Lang): string {
   if (filter === 'all') return lang === 'zh' ? '全部国家' : 'All countries'
   if (filter === 'cn') return countryLabel(CHINA, lang)
-  if (filter === 'intl') return lang === 'zh' ? '海外（中国以外）' : 'Outside China'
+  if (filter === 'intl') return lang === 'zh' ? '东南亚' : 'Southeast Asia'
   return countryLabel(filter.slice(2), lang)
 }

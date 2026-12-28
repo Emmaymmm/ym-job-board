@@ -9,6 +9,7 @@ import { OpportunityCard } from '../components/discover/OpportunityCard'
 import { OpportunitySheet } from '../components/discover/OpportunitySheet'
 import { SearchStrategyPanel, type LearningProposal } from '../components/discover/SearchStrategyPanel'
 import { SourceFilter } from '../components/discover/SourceFilter'
+import { Chip } from '../components/CountryFilter'
 import { MarketSources } from '../components/MarketSection'
 import { Button, Spinner } from '../components/ui/Button'
 import { Icon } from '../components/ui/Icon'
@@ -20,6 +21,7 @@ import type { MessageKey } from '../i18n/en'
 import { agentFor, type AgentMode } from '../lib/agent'
 import { aiStatus, copyText, parseAgentJson } from '../lib/api'
 import { feedbackForPrompt, learningProposals, parseFeedback, type FeedbackKind, type FeedbackTag } from '../lib/feedback'
+import { countryLabel, SEA_MAIN, seaCountryOf } from '../lib/countries'
 import { cn } from '../lib/format'
 import { enabledSources, MARKET_IDS, MARKETS, type Market, type SourceDef } from '../lib/markets'
 import { applicationFromOpportunity, displayState, findDuplicate, fromSearchResult, isRecommended, newOpportunity, type Opportunity } from '../lib/opportunities'
@@ -196,7 +198,7 @@ export function DiscoverPage(props: DiscoverPageProps) {
 
   // D. Feed
   const inMarkets = opportunities.filter((o) => markets.includes(o.market))
-  const feed = inMarkets
+  const marketFeed = inMarkets
     .filter((o) => sourceFilter === 'all' || o.source === sourceFilter)
     .filter((o) => {
       const s = stateOf(o)
@@ -211,6 +213,20 @@ export function DiscoverPage(props: DiscoverPageProps) {
         ? (b.analysis?.fitEstimate ?? b.fitEstimate ?? 0) - (a.analysis?.fitEstimate ?? a.fitEstimate ?? 0)
         : b.createdAt - a.createdAt,
     )
+  // Southeast Asia splits by country: Singapore · Malaysia · any other country found · not stated.
+  const [countryChoice, setCountryChoice] = useState<{ forTab: Tab; value: string }>({ forTab: tab, value: 'all' })
+  const countryFilter = tab === 'my' && countryChoice.forTab === tab ? countryChoice.value : 'all'
+  const countryCounts = useMemo(() => {
+    const m = new Map<string, number>(SEA_MAIN.map((c) => [c, 0]))
+    if (tab === 'my') for (const o of marketFeed) m.set(seaCountryOf(o.location), (m.get(seaCountryOf(o.location)) ?? 0) + 1)
+    return m
+  }, [tab, marketFeed])
+  const countryOptions = [
+    ...SEA_MAIN.map((c) => [c, countryCounts.get(c) ?? 0] as const),
+    ...[...countryCounts.entries()].filter(([c]) => c && !(SEA_MAIN as readonly string[]).includes(c)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+    ...(countryCounts.get('') ? [['', countryCounts.get('') ?? 0] as const] : []),
+  ]
+  const feed = countryFilter === 'all' ? marketFeed : marketFeed.filter((o) => seaCountryOf(o.location) === countryFilter)
   const hasDemo = opportunities.some((o) => o.origin === 'demo')
 
   const update = (id: string, patch: Partial<Opportunity>) =>
@@ -458,6 +474,20 @@ export function DiscoverPage(props: DiscoverPageProps) {
       <div className="mt-3">
         <SourceFilter kinds={filterKinds} value={sourceFilter} onChange={(value) => setSourceChoice({ forTab: tab, value })} allMarkets={tab === 'both'} />
       </div>
+      {tab === 'my' && (
+        <div role="group" aria-label={lang === 'zh' ? '按国家筛选' : 'Filter by country'} className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          <Chip active={countryFilter === 'all'} label={lang === 'zh' ? '全部国家' : 'All countries'} count={marketFeed.length} onClick={() => setCountryChoice({ forTab: tab, value: 'all' })} />
+          {countryOptions.map(([c, n]) => (
+            <Chip
+              key={c || '-'}
+              active={countryFilter === c}
+              label={c ? countryLabel(c, lang) : lang === 'zh' ? '其他' : 'Other'}
+              count={n}
+              onClick={() => setCountryChoice({ forTab: tab, value: c })}
+            />
+          ))}
+        </div>
+      )}
 
       {preparedId && (
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[0_0_0_1px_rgba(0,0,0,0.05)]">
