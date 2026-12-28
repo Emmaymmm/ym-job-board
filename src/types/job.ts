@@ -31,7 +31,7 @@ export interface Job {
   /** Where the role came from (e.g. "LinkedIn", "Imported"). */
   source: string
   analysis: FitAnalysis | null
-  /** Region: 'cn' for mainland China, 'my' for International (every other country). Follows `country`. */
+  /** Region: 'cn' for mainland China, 'my' for Southeast Asia (every other country). Follows `country`. */
   market: Market
   /** Country the role is based in (English name, e.g. "Singapore"); '' when unknown. Absent on older jobs. */
   country?: string

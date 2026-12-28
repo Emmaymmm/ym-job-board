@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
 import { useI18n } from '../i18n/context'
-import { CHINA, countryFilterLabel, countryLabel, countryOf, type CountryFilterValue } from '../lib/countries'
+import { CHINA, countryFilterLabel, countryLabel, countryOf, SEA_MAIN, type CountryFilterValue } from '../lib/countries'
 import { cn } from '../lib/format'
 import type { Job } from '../types/job'
 
 
-function Chip({ active, label, count, onClick }: { active: boolean; label: string; count: number; onClick: () => void }) {
+export function Chip({ active, label, count, onClick }: { active: boolean; label: string; count: number; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -22,7 +22,7 @@ function Chip({ active, label, count, onClick }: { active: boolean; label: strin
   )
 }
 
-/** Board filter: All · China · Outside China · each other country the board has. */
+/** Board filter: All · China · Southeast Asia · Singapore · Malaysia · each other country the board has. */
 export function CountryFilter({ jobs, value, onChange }: { jobs: Job[]; value: CountryFilterValue; onChange: (v: CountryFilterValue) => void }) {
   const { lang } = useI18n()
   const counts = useMemo(() => {
@@ -34,7 +34,12 @@ export function CountryFilter({ jobs, value, onChange }: { jobs: Job[]; value: C
   // A remembered country with no jobs left still shows (at 0) so it can be cleared.
   const entries = [...counts.entries()]
   if (value.startsWith('c:') && !counts.has(value.slice(2))) entries.push([value.slice(2), 0])
-  const others = entries.filter(([c]) => c !== CHINA).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  // Singapore and Malaysia always come first (even at 0); other countries follow by count.
+  for (const c of SEA_MAIN) if (!counts.has(c)) entries.push([c, 0])
+  const rank = (c: string) => (SEA_MAIN as readonly string[]).indexOf(c)
+  const others = entries
+    .filter(([c]) => c !== CHINA)
+    .sort((a, b) => (rank(a[0]) < 0 ? 9 : rank(a[0])) - (rank(b[0]) < 0 ? 9 : rank(b[0])) || b[1] - a[1] || a[0].localeCompare(b[0]))
   const outside = others.reduce((n, [, k]) => n + k, 0)
   if (!jobs.length) return null
 
