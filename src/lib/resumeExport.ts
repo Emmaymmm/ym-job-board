@@ -5,8 +5,11 @@
 import { CodedError } from './errors'
 import { contactLines, resumeToFile, sectionOrder, sectionsToText, sectionTitle, type ResumeEntry, type ResumeSections, type ResumeVersion, type SectionKey } from './resumes'
 
-const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
-const units = (list: ResumeSections['skills']) => list.map((u) => clean(u.text)).filter(Boolean)
+/** Bold marks (**…**) are left out: for names, headings, dates and contact rows. */
+const clean = (s: string) => stripBold(s).replace(/\s+/g, ' ').trim()
+/** Spacing tidied, bold marks kept: for bullet and summary text, which `rich` / `boldParts` render. */
+const tidy = (s: string) => s.replace(/\s+/g, ' ').trim()
+const units = (list: ResumeSections['skills']) => list.map((u) => tidy(u.text)).filter((t) => stripBold(t).trim())
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 // Web addresses (portfolio, LinkedIn, GitHub…) become clickable links in exports. E-mail addresses stay
@@ -32,6 +35,30 @@ export function linkParts(text: string): { text: string; href?: string }[] {
 
 /** Escaped HTML with every web address as a blue, underlined link. */
 const linked = (text: string) => linkParts(text).map((p) => (p.href ? `<a href="${esc(p.href)}">${esc(p.text)}</a>` : esc(p.text))).join('')
+
+export const hasBold = (text: string) => text.includes('**')
+export const stripBold = (text: string) => text.replace(/\*\*/g, '')
+
+/**
+ * "**Brand research:** fed **10+** proposals" → [{ text: 'Brand research:', bold: true }, { text: ' fed ' }, …].
+ * The A4 editor and tailoring mark bold with **; a lone ** with no partner is dropped. Empty pieces are left out.
+ */
+export function boldParts(text: string): { text: string; bold?: boolean }[] {
+  const bits = text.split('**')
+  // An odd number of marks: the last one has no partner, so its text joins the plain text before it.
+  if (bits.length % 2 === 0) bits.splice(-2, 2, bits[bits.length - 2] + bits[bits.length - 1])
+  // "**Model selection: ** Evaluated…": the space inside the marks moves outside, so it isn't doubled.
+  for (let i = 1; i < bits.length; i += 2) {
+    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(bits[i])!
+    bits[i - 1] = bits[i - 1].replace(/\s*$/, (x) => x || m[1])
+    bits[i] = m[2]
+    if (i + 1 < bits.length) bits[i + 1] = bits[i + 1].replace(/^\s*/, (x) => x || m[3])
+  }
+  return bits.map((t, i) => (i % 2 ? { text: t, bold: true } : { text: t })).filter((p) => p.text)
+}
+
+/** Escaped HTML with **bold** as <b> and web addresses as links. */
+const rich = (text: string) => boldParts(text).map((p) => (p.bold ? `<b>${linked(p.text)}</b>` : linked(p.text))).join('')
 const LINK_CSS = `  a { color: #0563c1; text-decoration: underline; text-underline-offset: 1.5pt; }\n`
 
 /** "数据驱动商家分层：面向…" / "Data: SQL…" → a short lead-in label, printed bold. */
@@ -60,7 +87,8 @@ export function resumeFileBase(r: ResumeVersion, trackName: string, paired = fal
 
 export const exportFileName = (r: ResumeVersion, trackName: string, ext: string, paired = false, role = '') => `${resumeFileBase(r, trackName, paired, role)}.${ext}`
 
-export const resumeText = (r: ResumeVersion) => sectionsToText(r.sections, r.language)
+/** Plain text for copying: bold marks are left out. */
+export const resumeText = (r: ResumeVersion) => stripBold(sectionsToText(r.sections, r.language))
 
 /** Self-contained, print-ready A4 HTML. Only the résumé — no app UI. */
 export const resumeHtml = (r: ResumeVersion, title = r.name): string => {
@@ -135,8 +163,9 @@ function classicParts(r: ResumeVersion): HtmlParts {
   const serif = `"Times New Roman", Times, "Liberation Serif", "Songti SC", STSong, SimSun, "Noto Serif CJK SC", serif`
   const sans = `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`
   const bullet = (t: string) => {
-    const l = splitLabel(t)
-    return `<li>${l ? `<b>${esc(l.label)}</b>${linked(l.rest)}` : linked(t)}</li>`
+    // Bold the user marked wins; otherwise a short lead-in label ("Data: …") is printed bold.
+    const l = hasBold(t) ? null : splitLabel(t)
+    return `<li>${l ? `<b>${esc(l.label)}</b>${linked(l.rest)}` : rich(t)}</li>`
   }
   const entry = (e: ResumeEntry) => {
     const bullets = units(e.units)
@@ -150,7 +179,7 @@ function classicParts(r: ResumeVersion): HtmlParts {
   }
   const block = (key: SectionKey) => {
     const title = esc(sectionTitle(s, r.language, key))
-    if (key === 'summary') return clean(s.summary.text) && `<section><h2>${title}</h2><p>${linked(clean(s.summary.text))}</p></section>`
+    if (key === 'summary') return clean(s.summary.text) && `<section><h2>${title}</h2><p>${rich(tidy(s.summary.text))}</p></section>`
     if (key === 'skills') return units(s.skills).length && `<section><h2>${title}</h2><ul>${units(s.skills).map(bullet).join('')}</ul></section>`
     const list = s[key].filter((e) => hasHead(e) || units(e.units).length)
     return list.length && `<section><h2>${title}</h2>${list.map(entry).join('')}</section>`
@@ -187,7 +216,7 @@ ${LINK_CSS}  * { box-sizing: border-box; margin: 0; padding: 0; }
   ${photo}
   <div class="head">
     ${clean(s.name) ? `<h1>${esc(clean(s.name))}</h1>` : ''}
-    ${contactLines(s).map((l) => `<div class="contact">${linked(l)}</div>`).join('')}
+    ${contactLines(s).map((l) => `<div class="contact">${linked(stripBold(l))}</div>`).join('')}
   </div>
   ${sectionOrder('classic').map(block).filter(Boolean).join('\n')}
 </div>`,
@@ -205,15 +234,15 @@ function modernParts(r: ResumeVersion): HtmlParts {
     return `
     <div class="entry">
       ${head ? `<div class="row"><span class="what"><strong>${esc(clean(e.heading))}</strong>${e.subheading.trim() ? `<span class="sub">${esc(clean(e.subheading))}</span>` : ''}</span><span class="dates">${esc(clean(e.dates))}</span></div>` : ''}
-      ${bullets.length ? `<ul>${bullets.map((b) => `<li>${linked(b)}</li>`).join('')}</ul>` : ''}
+      ${bullets.length ? `<ul>${bullets.map((b) => `<li>${rich(b)}</li>`).join('')}</ul>` : ''}
     </div>`
   }
   const sections = sectionOrder('modern')
     .map((k) =>
       k === 'summary'
-        ? clean(s.summary.text) && `<section><h2>${title(k)}</h2><p>${linked(clean(s.summary.text))}</p></section>`
+        ? clean(s.summary.text) && `<section><h2>${title(k)}</h2><p>${rich(tidy(s.summary.text))}</p></section>`
         : k === 'skills'
-          ? units(s.skills).length && `<section><h2>${title(k)}</h2>${units(s.skills).map((u) => `<p class="skill">${linked(u)}</p>`).join('')}</section>`
+          ? units(s.skills).length && `<section><h2>${title(k)}</h2>${units(s.skills).map((u) => `<p class="skill">${rich(u)}</p>`).join('')}</section>`
           : s[k].length && `<section><h2>${title(k)}</h2>${s[k].map(entry).join('')}</section>`,
     )
     .filter(Boolean)
@@ -244,7 +273,7 @@ ${LINK_CSS}  * { box-sizing: border-box; }
 `,
     body: `<div class="page">
   ${clean(s.name) ? `<h1>${esc(clean(s.name))}</h1>` : ''}
-  ${contactLines(s).length ? `<div class="contact">${linked(contactLines(s).join('  |  '))}</div>` : ''}
+  ${contactLines(s).length ? `<div class="contact">${linked(stripBold(contactLines(s).join('  |  ')))}</div>` : ''}
   ${sections.join('\n')}
 </div>`,
   }
@@ -321,9 +350,11 @@ export async function buildDocx(r: ResumeVersion): Promise<Blob> {
         ? new ExternalHyperlink({ link: p.href, children: [new TextRun({ text: p.text, font: o.bold ? strong : font, language, size: o.size ?? body, bold: o.bold, color: '0563C1', underline: {} })] })
         : run(p.text, o),
     )
+  /** Runs with **bold** pieces bold (and links kept). */
+  const richRuns = (text: string, o: Parameters<typeof run>[1] = {}) => boldParts(text).flatMap((p) => runs(p.text, { ...o, bold: o.bold || p.bold }))
   const labelled = (text: string) => {
-    const l = classic ? splitLabel(text) : null
-    return l ? [run(l.label, { bold: true }), ...runs(l.rest)] : runs(text)
+    const l = classic && !hasBold(text) ? splitLabel(text) : null
+    return l ? [run(l.label, { bold: true }), ...runs(l.rest)] : richRuns(text)
   }
 
   const heading = (text: string) =>
@@ -338,8 +369,8 @@ export async function buildDocx(r: ResumeVersion): Promise<Blob> {
   const center = classic ? AlignmentType.CENTER : undefined
   if (clean(s.name)) children.push(new Paragraph({ alignment: center, spacing: { after: 40, line: 240 }, children: [run(clean(s.name), { bold: true, size: classic ? 40 : zh ? 38 : 40, spacing: zh ? 30 : 0 })] }))
   const contact = contactLines(s)
-  if (classic) contact.forEach((c, i) => children.push(new Paragraph({ alignment: center, spacing: { after: i === contact.length - 1 ? 80 : 0, line: 240 }, children: runs(c) })))
-  else if (contact.length) children.push(new Paragraph({ spacing: { after: 100, line: 240 }, children: runs(contact.join('  |  '), { size: 19, color: '555555' }) }))
+  if (classic) contact.forEach((c, i) => children.push(new Paragraph({ alignment: center, spacing: { after: i === contact.length - 1 ? 80 : 0, line: 240 }, children: runs(stripBold(c)) })))
+  else if (contact.length) children.push(new Paragraph({ spacing: { after: 100, line: 240 }, children: runs(stripBold(contact.join('  |  ')), { size: 19, color: '555555' }) }))
 
   const bulletPara = (b: string, keepNext: boolean) =>
     new Paragraph({ numbering: { reference: 'resume-bullets', level: 0 }, keepLines: true, keepNext, spacing: { after: classic ? 0 : 30, line }, children: labelled(b) })
@@ -347,7 +378,7 @@ export async function buildDocx(r: ResumeVersion): Promise<Blob> {
   for (const k of sectionOrder(r.template)) {
     const title = sectionTitle(s, r.language, k)
     if (k === 'summary') {
-      if (clean(s.summary.text)) children.push(heading(title), new Paragraph({ spacing: { after: 40, line }, children: runs(clean(s.summary.text)) }))
+      if (clean(s.summary.text)) children.push(heading(title), new Paragraph({ spacing: { after: 40, line }, children: richRuns(tidy(s.summary.text)) }))
       continue
     }
     if (k === 'skills') {
@@ -359,8 +390,8 @@ export async function buildDocx(r: ResumeVersion): Promise<Blob> {
           children.push(bulletPara(skill, false))
           continue
         }
-        const m = /^([^:：]{1,24})([:：])\s*(.+)$/.exec(skill)
-        children.push(new Paragraph({ spacing: { after: 30, line }, children: m ? [run(`${m[1]}${m[2]}${m[2] === ':' ? ' ' : ''}`, { bold: true }), ...runs(m[3])] : runs(skill) }))
+        const m = hasBold(skill) ? null : /^([^:：]{1,24})([:：])\s*(.+)$/.exec(skill)
+        children.push(new Paragraph({ spacing: { after: 30, line }, children: m ? [run(`${m[1]}${m[2]}${m[2] === ':' ? ' ' : ''}`, { bold: true }), ...runs(m[3])] : richRuns(skill) }))
       }
       continue
     }
